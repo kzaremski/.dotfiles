@@ -1,30 +1,15 @@
 {
-  "version": 1,
-  "idle": {
-    "screensaver": 300,
-    "lock": 1800
-  },
   "bar": {
-    "position": "top",
-    "transparent": false,
     "centerAnchor": "omarchy.clock",
     "layout": {
-      "left": [
-        {
-          "id": "omarchy.menu"
-        },
-        {
-          "id": "kzaremski.workspaces"
-        }
-      ],
       "center": [
         {
           "id": "omarchy.indicators"
         },
         {
-          "id": "omarchy.clock",
           "format": "dddd HH:mm",
           "formatAlt": "d MMMM 'W'ww yyyy",
+          "id": "omarchy.clock",
           "verticalFormat": "HH\n—\nmm"
         },
         {
@@ -35,6 +20,14 @@
         },
         {
           "id": "omarchy.system-update"
+        }
+      ],
+      "left": [
+        {
+          "id": "omarchy.menu"
+        },
+        {
+          "id": "kzaremski.workspaces"
         }
       ],
       "right": [
@@ -64,17 +57,24 @@
           "showPercentage": true
         }
       ]
-    }
+    },
+    "position": "top",
+    "transparent": false
+  },
+  "cloneSourceRestores": [
+    "kzaremski.polkit"
+  ],
+  "disabledPlugins": [
+    "omarchy.polkit"
+  ],
+  "idle": {
+    "lock": 1800,
+    "screensaver": 300
   },
   "plugins": [
     {
       "id": "kzaremski.polkit"
     }
   ],
-  "disabledPlugins": [
-    "omarchy.polkit"
-  ],
-  "cloneSourceRestores": [
-    "kzaremski.polkit"
-  ]
+  "version": 1
 }

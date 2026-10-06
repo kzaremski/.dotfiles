@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Affinity v3 on native Wine, with the patched d2d1.
+#
+# Uses a user-local Wine build whose builtin d2d1.dll carries the adaptive
+# cubic->quadratic bezier subdivision patch. Stock Wine approximates every
+# cubic bezier with a SINGLE quadratic, which makes Affinity's node/path
+# overlay visibly disagree with the actual geometry on high-curvature curves.
+# System Wine (/usr/bin/wine) is untouched; stock DLLs are in
+# ~/.affinity/stock-dlls/ if this ever needs reverting.
+set -u
+export WINEPREFIX="$HOME/.affinity"
+WINE_DIR="$HOME/.local/share/wine-affinity/wine-11.17-amd64"
+WINE="$WINE_DIR/bin/wine"
+APP="$WINEPREFIX/drive_c/Program Files/Affinity/Affinity/Affinity.exe"
+
+# Fall back to system wine if the patched build is missing (e.g. after cleanup).
+if [ ! -x "$WINE" ]; then
+    echo "affinity: patched wine build not found at $WINE_DIR; using system wine" >&2
+    echo "affinity: the path/overlay mismatch will be present" >&2
+    WINE=$(command -v wine) || { echo "affinity: no wine found" >&2; exit 1; }
+fi
+[ -f "$APP" ] || { echo "affinity: not installed at $APP" >&2; exit 1; }
+
+# A windowless leftover instance keeps the single-instance IPC server and makes
+# the next launch fail with "Cannot communicate with other Affinity apps".
+if pgrep -f 'Program Files.[A]ffinity.Affinity.Affinity\.exe' >/dev/null 2>&1; then
+    if ! hyprctl clients -j 2>/dev/null | grep -qi '"class": *"affinity'; then
+        echo "affinity: clearing stale windowless instance" >&2
+        WINEPREFIX="$WINEPREFIX" "$WINE_DIR/bin/wineserver" -k >/dev/null 2>&1 || true
+        sleep 2
+    fi
+fi
+
+exec "$WINE" "$APP" "$@"

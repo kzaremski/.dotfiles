@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Affinity
+GenericName=Graphic Design
+Comment=Affinity by Canva (Wine, patched d2d1)
+Exec=/home/kzaremski/.local/bin/affinity %f
+Icon=affinity
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;VectorGraphics;
+StartupNotify=true
+StartupWMClass=affinity.exe

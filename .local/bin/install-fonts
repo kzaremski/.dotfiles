@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Add fonts to the Nextcloud collection and make every app see them.
+#
+# ~/Nextcloud/Fonts is the single source of truth: fontconfig scans it
+# recursively (see ~/.config/fontconfig/fonts.conf), so native apps, DaVinci
+# Resolve and Wine/Affinity all read the same files. Wine registers them from
+# their Unix paths, so nothing is copied into the Wine prefix.
+#
+# Usage:
+#   install-fonts FILE_OR_DIR...   copy fonts in, then refresh
+#   install-fonts                  just refresh (after Nextcloud syncs new ones)
+set -u
+DEST="$HOME/Nextcloud/Fonts"
+[ -d "$DEST" ] || { echo "font collection not found: $DEST" >&2; exit 1; }
+
+n=0
+for src in "$@"; do
+    if [ -d "$src" ]; then
+        name=$(basename "$src")
+        mkdir -p "$DEST/$name"
+        while IFS= read -r -d '' f; do
+            cp -v "$f" "$DEST/$name/" && n=$((n+1))
+        done < <(find "$src" -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' -o -iname '*.otc' \) -print0)
+    elif [ -f "$src" ]; then
+        case "${src,,}" in
+            *.ttf|*.otf|*.ttc|*.otc) cp -v "$src" "$DEST/" && n=$((n+1)) ;;
+            *.zip) echo "unzip it first: $src" >&2 ;;
+            *) echo "skipping (not a font): $src" >&2 ;;
+        esac
+    else
+        echo "no such file: $src" >&2
+    fi
+done
+
+fc-cache -f >/dev/null
+echo
+[ "$n" -gt 0 ] && echo "added $n font file(s) to $DEST"
+echo "fontconfig now knows $(fc-list | wc -l) fonts ($(fc-list | grep -c Nextcloud) from the collection)"
+echo
+echo "  native apps      available now"
+echo "  DaVinci Resolve  restart Resolve"
+if pgrep -f 'Program Files.[A]ffinity' >/dev/null 2>&1; then
+    echo "  Affinity         RUNNING - save your work, quit it, then: wineserver -k"
+    echo "                   (Wine only reads the font list at startup)"
+else
+    echo "  Affinity         available on next launch"
+fi

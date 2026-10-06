@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+#
+# Restore the Omarchy bar to its intended edge and opacity.
+#
+# Why this exists: the stock bar is configured by mouse gesture, and the
+# gestures are easy to trigger by accident -- dragging empty bar space (or a
+# 200ms press-and-hold) moves the bar to another screen edge, and a
+# double-left-click on empty center space toggles transparency. Both rewrite
+# ~/.config/omarchy/shell.json immediately. A stray flick of the mouse is
+# enough. Hyprland 0.56.2 / Omarchy as of 2026-10-05 has no setting to
+# disable them: Bar.qml reads only position, transparent, centerAnchor and
+# layout, and `omarchy bar` exposes no lock.
+#
+# Run with no arguments to reset. Idempotent and silent when already correct,
+# so it is safe to call on every Hyprland config reload.
+#
+# NOTE: this deliberately does NOT use `omarchy bar position/transparent`.
+# Those write shell.json with a rename(), which replaces the dotfiles symlink
+# at ~/.config/omarchy/shell.json with a real file and silently detaches it
+# from ~/.dotfiles. This edits in place instead, so the symlink survives.
+
+set -euo pipefail
+
+WANT_POSITION="${OMARCHY_BAR_POSITION:-top}"
+WANT_TRANSPARENT="${OMARCHY_BAR_TRANSPARENT:-false}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
+
+[[ -f "$CONF" ]] || exit 0
+
+changed=$(
+  WANT_POSITION="$WANT_POSITION" WANT_TRANSPARENT="$WANT_TRANSPARENT" \
+  CONF="$CONF" python3 - <<'PY'
+import collections, json, os, sys
+
+conf = os.environ["CONF"]
+want_pos = os.environ["WANT_POSITION"]
+want_trans = os.environ["WANT_TRANSPARENT"].strip().lower() == "true"
+
+try:
+    with open(conf) as f:
+        data = json.load(f, object_pairs_hook=collections.OrderedDict)
+except (OSError, ValueError) as e:
+    # Never fight a malformed or unreadable config from a reload hook.
+    print(f"omarchy-bar-restore: skipped ({e})", file=sys.stderr)
+    raise SystemExit(0)
+
+bar = data.get("bar")
+if not isinstance(bar, dict):
+    raise SystemExit(0)
+
+fixed = []
+if bar.get("position") != want_pos:
+    fixed.append(f"position {bar.get('position')!r} -> {want_pos!r}")
+    bar["position"] = want_pos
+if bool(bar.get("transparent")) != want_trans:
+    fixed.append(f"transparent {bar.get('transparent')!r} -> {want_trans!r}")
+    bar["transparent"] = want_trans
+
+if not fixed:
+    raise SystemExit(0)
+
+# Truncate in place: follows the symlink instead of replacing it.
+with open(conf, "w") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+
+print("; ".join(fixed))
+PY
+)
+
+[[ -n "$changed" ]] || exit 0
+
+echo "omarchy-bar-restore: $changed"
+if command -v omarchy-notification-send >/dev/null 2>&1; then
+  omarchy-notification-send -u low "Bar reset" "$changed" || true
+fi

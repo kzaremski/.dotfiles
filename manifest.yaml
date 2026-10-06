@@ -79,6 +79,27 @@ dotfiles:
     description: Render text in Omarchy's logo font (Delta Corps Priest 1)
     labels: [tools, omarchy, current]
 
+  # The bar is configured by mouse gesture and a stray flick moves it or makes
+  # it transparent; there is no setting to disable that. hypr/autostart.lua
+  # calls this on every config load to undo it. Resets ONLY position and
+  # transparency, never bar.layout, so widget reordering still persists.
+  - source: .local/bin/omarchy-bar-restore
+    dest: .local/bin/omarchy-bar-restore
+    description: Put the Omarchy bar back on top and opaque (runs on every Hyprland reload)
+    labels: [wm, omarchy, wayland, current]
+
+  - source: .local/bin/install-fonts
+    dest: .local/bin/install-fonts
+    description: Add fonts to ~/Nextcloud/Fonts, refresh caches, print per-app restart steps
+    labels: [fonts, omarchy, current]
+
+  # Affinity v3 under native Wine in its own prefix (~/.affinity), using a
+  # user-local Wine build with the patched d2d1.dll. See comrade/contexts/affinity.md.
+  - source: .local/bin/affinity
+    dest: .local/bin/affinity
+    description: Launch Affinity v3 on the patched user-local Wine build
+    labels: [apps, omarchy, current]
+
   # System files: copied to absolute paths as root, never symlinked. PAM files
   # must stay root-owned -- a symlink into this user-writable repo would let an
   # unprivileged user rewrite their own auth rules. Apply with --label system,
@@ -244,6 +265,11 @@ dotfiles:
     description: DaVinci Resolve launcher via resolve-scaled (per-monitor DisplayScale)
     labels: [apps, omarchy, current]
 
+  - source: .local/share/applications/affinity.desktop
+    dest: .local/share/applications/affinity.desktop
+    description: Affinity v3 launcher (points at ~/.local/bin/affinity)
+    labels: [apps, omarchy, current]
+
   # ---- macOS ---------------------------------------------------------------
   - source: .aerospace.toml
     dest: .aerospace.toml
@@ -316,10 +342,18 @@ dotfiles:
     description: Qt5 settings (Terminus font)
     labels: [fonts, x11, x230, legacy]
 
-  - source: .config/fontconfig
-    dest: .config/fontconfig
+  # File-level, not the whole directory: ~/.config/fontconfig also holds
+  # conf.d/50-nextcloud-fonts.conf below, which this machine needs and the
+  # x230 does not. A directory entry here would symlink the dir and shadow it.
+  - source: .config/fontconfig/fonts.conf
+    dest: .config/fontconfig/fonts.conf
     description: Fontconfig (disable AA for Terminus only)
     labels: [fonts, x11, x230, legacy]
+
+  - source: .config/fontconfig/conf.d/50-nextcloud-fonts.conf
+    dest: .config/fontconfig/conf.d/50-nextcloud-fonts.conf
+    description: Expose the ~/Nextcloud/Fonts collection to all apps (incl. Wine/Affinity, Resolve)
+    labels: [fonts, omarchy, wayland, current]
 
   # Terminal configurations
   - source: .wezterm.lua
