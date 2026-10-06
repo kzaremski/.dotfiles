@@ -29,29 +29,36 @@ require("default.hypr.toggles")
 -- o.window("qemu", { workspace = "5" })
 
 -- ---------------------------------------------------------------------------
--- DaVinci Resolve: stop dropdown menus closing when the mouse moves.
+-- ---------------------------------------------------------------------------
+-- DaVinci Resolve: let context menus and submenus stay open.
 --
--- Resolve runs on XWayland (its bundled Qt has no Wayland plugin -- see
--- hypr/monitors.lua notes and the resolve context file). Its menus are X11
--- override-redirect surfaces, NOT Wayland xdg_popups, so Hyprland never
--- treats them as popups and its popup-parent refocus path never fires for
--- them (verified: 0 "Refocused popup parent window" lines in hyprland.log).
+-- Omarchy's apps/davinci-resolve.lua gives stay_focused = true to EVERY window
+-- matching class .*[Rr]esolve.*, exempting only the titles
+-- "^DaVinci Resolve( Studio)? - .+$" and "Project Manager". Resolve's menus
+-- are titled "resolve", so they inherited a focus-pinning rule meant for
+-- dialogs and died ~400ms after opening, every time.
 --
--- With input:follow_mouse = 1 (Omarchy's default, see
--- /usr/share/omarchy/default/hypr/input.lua) any pointer motion refocuses the
--- window under the cursor. The menu is unmanaged, so the window under the
--- cursor resolves to Resolve's main window; focusing it sends FocusOut to
--- Qt's menu grab and Qt closes the menu.
+-- Measured, not guessed. Resolve runs on XWayland, but its menus are MANAGED
+-- windows -- Hyprland emits openwindow/closewindow for them (class "resolve",
+-- title "resolve", floating, e.g. 164x30). They never received focus at all:
+-- focusHistoryID stayed 0 on the main window for each menu's whole life, so
+-- nothing was stealing focus. Lifetimes before: 381/398/422/402 ms -- a hard
+-- ceiling. After: 558/767/903/1117/1630/2193/10591 ms. User-confirmed working.
 --
--- Omarchy's own apps/davinci-resolve.lua already sets stay_focused = true,
--- which saves the *managed* dialogs ("Change Clip Duration" etc.) but cannot
--- reach override-redirect menus, since window rules don't apply to unmanaged
--- X11 surfaces. no_follow_mouse works instead because it applies to the
--- window that would wrongly steal focus.
+-- Two earlier theories were WRONG and are recorded so they are not retried:
+--   * no_follow_mouse (focus-follows-mouse stealing focus from an
+--     override-redirect surface) -- wrong twice over: the menus are managed,
+--     not override-redirect, and nothing steals focus.
+--   * cursor.no_warps = true, to stop the knock-on warp below -- it works,
+--     but it also suppresses Omarchy's cursor.warp_on_change_workspace = 1
+--     (measured: cursor frozen across workspace switches) and it made the
+--     window flicker. Reverted.
 --
--- Same fix Omarchy ships for JetBrains IDEs, which break identically:
---   /usr/share/omarchy/default/hypr/apps/jetbrains.lua
---
--- Trade-off: Resolve no longer takes focus on hover -- click it to focus.
--- Negligible here because it runs fullscreen.
-o.window(".*[Rr]esolve.*", { no_follow_mouse = true })
+-- KNOWN REMAINING ISSUE: with focus no longer pinned, Resolve re-requests
+-- activation on its child windows, and misc.focus_on_activate = true makes
+-- Hyprland's CWindow::activate focus AND warp -- so the cursor re-centers on
+-- a jittery dialog. Hyprland 0.56.2 has no per-window warp rule (checked the
+-- binary's full rule list), so there is no narrow fix available.
+-- WORKAROUND: fullscreen the jittery window and the cursor behaves normally.
+-- It makes a small dialog fullscreen, which is an acceptable trade.
+o.window({ class = ".*[Rr]esolve.*", title = "^resolve$" }, { stay_focused = false })
