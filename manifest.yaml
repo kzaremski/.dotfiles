@@ -208,6 +208,11 @@ dotfiles:
     description: Launch KeePassXC on XWayland at the focused monitor's scale
     labels: [tools, omarchy, wayland, current]
 
+  - source: .local/bin/skanpage-xwayland
+    dest: .local/bin/skanpage-xwayland
+    description: Launch Skanpage on XWayland at the focused monitor's scale
+    labels: [tools, omarchy, wayland, current]
+
   - source: .local/share/figlet/fonts/Delta Corps Priest 1.flf
     dest: .local/share/figlet/fonts/Delta Corps Priest 1.flf
     description: Figlet font used by omarchy-ascii
@@ -259,6 +264,11 @@ dotfiles:
     dest: .local/share/applications/org.keepassxc.KeePassXC.desktop
     description: KeePassXC launcher pinned to XWayland with runtime scaling
     labels: [apps, omarchy, current]
+
+  - source: .local/share/applications/org.kde.skanpage.desktop
+    dest: .local/share/applications/org.kde.skanpage.desktop
+    description: Skanpage launcher pinned to XWayland via skanpage-xwayland
+    labels: [apps, omarchy, wayland, current]
 
   - source: .local/share/applications/DaVinciResolve.desktop
     dest: .local/share/applications/DaVinciResolve.desktop
