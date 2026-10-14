@@ -1,0 +1,49 @@
+#!/bin/bash
+# Pick a file with fzf and open it in its default application.
+#
+# Bound to SUPER+CTRL+F, which routes through { tui = "fzf-open" } ->
+# omarchy-launch-tui -> xdg-terminal-exec. ~/.config/xdg-terminals.list lists
+# foot.desktop first, so this runs in foot under app-id org.omarchy.fzf-open
+# (floated and centered by a rule in hypr/hyprland.lua). The terminal closes
+# the moment a file is chosen or the picker is cancelled.
+#
+# WHY setsid uwsm-app RATHER THAN A PLAIN xdg-open:
+# omarchy-launch-tui starts foot with `setsid uwsm-app --`, which puts foot in
+# its own systemd scope. A scope KILLS whatever processes remain in it when it
+# stops, so an application started as an ordinary child of this script would be
+# torn down the instant the terminal exits -- which is the one thing this
+# binding must not do. Launching through uwsm-app puts the opened application
+# in a fresh scope of its own, so it outlives the terminal. This is the same
+# pattern omarchy-launch-terminal and omarchy-launch-tui use themselves.
+#
+# Deliberately NOT --hidden: on this machine `fd --type f` over $HOME yields
+# ~77k files, while adding --hidden yields ~197k, almost all of it caches and
+# browser profiles. fzf streams its input so the larger set would still work,
+# but it buries real results. Pass a directory to scope the search instead:
+#   fzf-open ~/Work
+#
+# This is also why the picker is fzf and not Omarchy's built-in dmenu
+# (omarchy-menu-select): that serializes every option into a single JSON argv
+# payload, and $HOME's file list is ~9.7 MB against a 2 MiB ARG_MAX, so it
+# fails outright. fzf reads a stream and has no such ceiling.
+set -uo pipefail
+
+ROOT="${1:-$HOME}"
+cd "$ROOT" 2>/dev/null || exit 1
+
+# Relative paths so the list stays readable; reabsolutized before opening.
+file=$(
+  fd --type f --follow \
+     --exclude .git --exclude node_modules --exclude .cache --exclude .venv \
+     2>/dev/null |
+    fzf --prompt='open > ' \
+        --scheme=path \
+        --height=100% \
+        --info=inline \
+        --preview='bat --style=plain --color=always --line-range=:200 {} 2>/dev/null || file -b {}' \
+        --preview-window='right,55%,wrap'
+) || exit 0
+
+[ -n "$file" ] || exit 0
+
+setsid uwsm-app -- xdg-open "$ROOT/$file" >/dev/null 2>&1

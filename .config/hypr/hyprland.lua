@@ -62,3 +62,18 @@ require("default.hypr.toggles")
 -- WORKAROUND: fullscreen the jittery window and the cursor behaves normally.
 -- It makes a small dialog fullscreen, which is an acceptable trade.
 o.window({ class = ".*[Rr]esolve.*", title = "^resolve$" }, { stay_focused = false })
+
+-- ---------------------------------------------------------------------------
+-- ---------------------------------------------------------------------------
+-- The SUPER+CTRL+F fzf file picker (~/.local/bin/fzf-open, bound in
+-- hypr/bindings.lua). omarchy-launch-tui derives the app-id from the command
+-- name, so it is org.omarchy.fzf-open.
+--
+-- Floated rather than tiled because it is a transient picker: it exists for
+-- the two seconds it takes to choose a file and then closes itself, so letting
+-- it reflow the tiling layout would shove the real windows around twice. Same
+-- treatment Omarchy gives its own transient terminals (apps/localsend.lua).
+--
+-- The size is deliberate: the picker uses a 55% preview pane, and below about
+-- 1000px wide the preview is too narrow to read code in.
+o.window("org\\.omarchy\\.fzf-open", { float = true, center = true, size = { 1100, 700 } })

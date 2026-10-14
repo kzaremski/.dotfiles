@@ -88,6 +88,15 @@ dotfiles:
     description: Put the Omarchy bar back on top and opaque (runs on every Hyprland reload)
     labels: [wm, omarchy, wayland, current]
 
+  # SUPER+CTRL+F picker. Must stay fzf rather than Omarchy's dmenu
+  # (omarchy-menu-select): that passes every option as one JSON argv payload and
+  # $HOME's file list is ~9.7 MB against a 2 MiB ARG_MAX. Displaces Omarchy's
+  # "Tiled full screen" binding; see hypr/bindings.lua.
+  - source: .local/bin/fzf-open
+    dest: .local/bin/fzf-open
+    description: Pick a file with fzf and open it detached, then close the terminal
+    labels: [tools, omarchy, wayland, current]
+
   - source: .local/bin/install-fonts
     dest: .local/bin/install-fonts
     description: Add fonts to ~/Nextcloud/Fonts, refresh caches, print per-app restart steps

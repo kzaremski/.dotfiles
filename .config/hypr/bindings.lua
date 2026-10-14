@@ -87,6 +87,24 @@ o.bind(
 -- only the first word survives as the message.
 o.bind("SUPER + CTRL + G", "Gather floating windows", "omarchy-center-floating --notify")
 
+-- fzf file picker: choose a file, open it in its default app, close the picker.
+--
+-- Displaces Omarchy's "Tiled full screen"
+-- (omarchy-hyprland-window-tiled-fullscreen-toggle). Plain full screen stays
+-- on SUPER+F and full width on SUPER+ALT+F, so only the tiled variant is lost.
+--
+-- { tui = ... } routes through omarchy-launch-tui -> xdg-terminal-exec, and
+-- ~/.config/xdg-terminals.list lists foot.desktop first, so this opens in foot
+-- under app-id org.omarchy.fzf-open (floated in hypr/hyprland.lua). No
+-- focus = true here, unlike the yazi binding above: this picker is one-shot
+-- and exits, so there is never an existing window worth raising.
+--
+-- Omarchy's own dmenu (omarchy-menu-select) cannot do this job -- it passes
+-- every option as one JSON argv payload, and $HOME's file list is ~9.7 MB
+-- against a 2 MiB ARG_MAX. fzf streams instead. See fzf-open's header.
+hl.unbind("SUPER + CTRL + F")
+o.bind("SUPER + CTRL + F", "Open file (fzf)", { tui = "fzf-open" })
+
 -- Free a stuck pointer grab: cursor moves but clicks land nowhere.
 --
 -- Happens two ways, and both need a REAL pointer event to clear -- a
