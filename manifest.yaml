@@ -184,7 +184,7 @@ dotfiles:
 
   - source: .local/bin/resolve-fix-audio
     dest: .local/bin/resolve-fix-audio
-    description: Remux AAC to PCM in place so Resolve on Linux can read the audio
+    description: Remux AAC to PCM in place so Resolve on Linux can read the audio (--check reports pending work)
     labels: [tools, omarchy, current]
 
   - source: .local/bin/battery-report

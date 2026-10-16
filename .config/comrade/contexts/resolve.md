@@ -22,6 +22,13 @@ Fixes:
 - Audio: remux AAC -> PCM. Lossless and ~0.1s per clip, video stream-copied.
 
       resolve-fix-audio <dir of clips>        # in ~/.local/bin, from dotfiles
+      resolve-fix-audio --check <dir>          # report pending work, change nothing
+
+  `--check` exits 1 when clips still need converting and 0 when none do, so it
+  works in a conditional. It shares the converter's own extension list and its
+  same "already PCM?" test, deliberately: a separate check that globbed only
+  .MP4 once reported "nothing to convert" for a folder holding three .MOV
+  files. Extensions are matched case-insensitively (.MOV, .mov, .MoV).
 
   It verifies each file's video stream hash matches the original BEFORE
   replacing it, keeps filenames (so no relink), and skips files already PCM.
@@ -30,6 +37,18 @@ Fixes:
       ffmpeg -i in.MP4 -map 0 -c copy -c:a pcm_s16le -f mov out.MP4
 
   `-map 0` keeps DJI gyro/telemetry streams (2.5 Mb/s, needed by Gyroflow).
+  Verified on the CB650R shoot: `CAM dbgi`/`DJI dbgi` survives at an identical
+  bitrate and keeps its handler_name, which is what Gyroflow reads. ffprobe
+  reports the remuxed data streams with codec_tag `stts` instead of
+  `dbgi`/`djmd`/`mebx` -- that is a tag artifact of the remux, NOT data loss;
+  check handler_name and bit_rate, not codec_tag.
+  What IS dropped: an embedded **mjpeg thumbnail**, where the source has one
+  (DJI full-res clips and Mimo exports do). 6 streams -> 5. Cosmetic; the
+  script's own checks cannot see it, since they verify video stream 0's md5
+  and the audio sample count only.
+  iPhone .MOV: all five Apple `Core Media Metadata` streams and the rotation
+  matrix survive. A Mimo export can carry TWO aac tracks; both convert, but
+  the sample-count guard only verifies 0:a:0.
   Verify with: `ffmpeg -i X -map 0:v:0 -c copy -f md5 -` before/after.
   Done in anger on 28 clips (16.1 GB): 73 seconds, +0.9 GB, 0 failures, filenames
   unchanged so Resolve needed no relink.

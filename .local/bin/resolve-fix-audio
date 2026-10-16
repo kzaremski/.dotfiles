@@ -22,40 +22,76 @@
 # audio passed silently as "ok".
 set -uo pipefail
 
+# File extensions this script treats as clips. ONE list, shared by the
+# converter and --check, so the two can never disagree about what counts.
+# Matched case-insensitively below: an earlier version spelled out
+# .MP4/.mp4/.mov/.MOV, and a separate check written against a narrower list
+# reported "nothing to convert" for a folder that held three .MOV files.
+EXTENSIONS=(mp4 mov)
+
+exts_human() {
+  local out="" e
+  for e in "${EXTENSIONS[@]}"; do out+=".$e/.${e^^} "; done
+  echo "${out% }"
+}
+
 usage() {
-  cat >&2 <<'USAGE'
-usage: resolve-fix-audio <file|dir> [file|dir ...]
+  cat >&2 <<USAGE
+usage: resolve-fix-audio [--check] <file|dir> [file|dir ...]
 
-  file  convert that clip
-  dir   convert every .MP4/.mp4/.mov/.MOV directly inside it (not recursive)
+  file      convert that clip
+  dir       convert every $(exts_human) directly inside it (not recursive)
+  --check   report what WOULD be converted and change nothing
 
-Mixing the two is fine. A path that does not exist is an error -- an earlier
-version took only a directory, so passing a filename silently matched nothing,
-printed "converted=0" and exited 0, which looks exactly like success.
+Mixing files and dirs is fine. A path that does not exist is an error -- an
+earlier version took only a directory, so passing a filename silently matched
+nothing, printed "converted=0" and exited 0, which looks exactly like success.
+
+Extensions are matched case-insensitively, so .MOV and .mov both count.
+
+Exit status:
+  0  nothing to convert (everything already PCM), or a conversion run finished
+  1  --check found clips that still need converting, or no clips were found
+  2  bad usage or a path that does not exist
 USAGE
   exit 2
 }
+
+check_only=false
+if [ "${1:-}" = "--check" ] || [ "${1:-}" = "-n" ]; then
+  check_only=true
+  shift
+fi
 
 [ $# -ge 1 ] || usage
 
 # Expand arguments into a concrete list of clips before touching anything, so a
 # bad path fails before any file is rewritten.
 targets=()
+# nullglob so an extension with no matches expands to nothing rather than to
+# the literal pattern; nocaseglob so one lowercase pattern per extension picks
+# up .MOV, .Mov and .mov alike. Scoped tightly and turned back off, because
+# nocaseglob left on would make every later glob in this script case-blind.
+shopt -s nullglob nocaseglob
 for arg in "$@"; do
   if [ -d "$arg" ]; then
-    for f in "$arg"/*.MP4 "$arg"/*.mov "$arg"/*.MOV "$arg"/*.mp4; do
-      [ -f "$f" ] && targets+=("$f")
+    for ext in "${EXTENSIONS[@]}"; do
+      for f in "$arg"/*."$ext"; do
+        [ -f "$f" ] && targets+=("$f")
+      done
     done
   elif [ -f "$arg" ]; then
     targets+=("$arg")
   else
+    shopt -u nullglob nocaseglob
     echo "  no such file or directory: $arg" >&2
     exit 2
   fi
 done
+shopt -u nullglob nocaseglob
 
 if [ ${#targets[@]} -eq 0 ]; then
-  echo "  no .MP4/.mp4/.mov/.MOV clips found in: $*" >&2
+  echo "  no $(exts_human) clips found in: $*" >&2
   exit 1
 fi
 
@@ -73,6 +109,55 @@ dur() { ffprobe -v error -select_streams "$2" -show_entries stream=duration \
 nsamples() { ffmpeg -nostdin -v info -i "$1" -map 0:a:0 -af astats=metadata=1 \
              -f null - 2>&1 | grep -m1 -oE "Number of samples: [0-9]+" \
              | grep -oE "[0-9]+$"; }
+
+# --check: report and change nothing. Deliberately reuses $targets and the
+# SAME "is it already PCM" ffprobe test as the conversion loop below, so what
+# this prints is exactly what a real run would act on. Keeping a second,
+# independent probe here is how the two drift apart -- which already happened
+# once, with a check that only looked at .MP4 and missed three .MOV files.
+if [ "$check_only" = true ]; then
+  need=0; pcm=0; noaud=0; shortsrc=0; bytes=0; vidsecs=0
+  for f in "${targets[@]}"; do
+    base=$(basename "$f")
+
+    codecs=$(ffprobe -v error -select_streams a -show_entries stream=codec_name \
+             -of csv=p=0 "$f" 2>/dev/null | paste -sd, -)
+
+    if [ -z "$codecs" ]; then
+      echo "  no audio:   $base  (a run would rewrite it for no gain)"
+      noaud=$((noaud + 1))
+      continue
+    fi
+
+    # Same test as the converter: any PCM audio stream counts as done.
+    if ffprobe -v error -select_streams a -show_entries stream=codec_name \
+         -of csv=p=0 "$f" 2>/dev/null | grep -q '^pcm'; then
+      pcm=$((pcm + 1))
+      continue
+    fi
+
+    echo "  NEEDS PCM:  $base  [$codecs]"
+    need=$((need + 1))
+    bytes=$((bytes + $(stat -c %s "$f" 2>/dev/null || echo 0)))
+
+    vdur=$(dur "$f" v:0); adur=$(dur "$f" a:0)
+    [ -n "$vdur" ] && vidsecs=$((vidsecs + vdur))
+    if [ -n "$vdur" ] && [ -n "$adur" ] && [ "$vdur" -gt 0 ] \
+       && [ "$adur" -lt $((vdur * 90 / 100)) ]; then
+      echo "              WARN: source audio is ${adur}s for ${vdur}s of video"
+      shortsrc=$((shortsrc + 1))
+    fi
+  done
+
+  echo
+  echo "  to-convert=$need  already-pcm=$pcm  no-audio=$noaud  short-source-warnings=$shortsrc"
+  if [ "$need" -gt 0 ]; then
+    human=$(numfmt --to=iec --suffix=B "$bytes" 2>/dev/null || echo "${bytes}B")
+    echo "  $human across ${vidsecs}s of video"
+    exit 1
+  fi
+  exit 0
+fi
 
 for f in "${targets[@]}"; do
   base=$(basename "$f")
