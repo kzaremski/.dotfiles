@@ -16,6 +16,12 @@
 # in a fresh scope of its own, so it outlives the terminal. This is the same
 # pattern omarchy-launch-terminal and omarchy-launch-tui use themselves.
 #
+# The preview pane moves ABOVE the list when the window is narrower than 90
+# columns, and ctrl-/ hides it outright. Both matter on this panel: the display
+# scale is a moving target (it went 2 -> 4 mid-session), and at 4x the logical
+# screen is only 640px wide, so a fixed side-by-side preview squeezes the file
+# list down to nothing. fzf picks the layout per launch from the real size.
+#
 # Deliberately NOT --hidden: on this machine `fd --type f` over $HOME yields
 # ~77k files, while adding --hidden yields ~197k, almost all of it caches and
 # browser profiles. fzf streams its input so the larger set would still work,
@@ -41,7 +47,8 @@ file=$(
         --height=100% \
         --info=inline \
         --preview='bat --style=plain --color=always --line-range=:200 {} 2>/dev/null || file -b {}' \
-        --preview-window='right,55%,wrap'
+        --preview-window='right,55%,wrap,<90(up,45%,wrap)' \
+        --bind='ctrl-/:toggle-preview'
 ) || exit 0
 
 [ -n "$file" ] || exit 0

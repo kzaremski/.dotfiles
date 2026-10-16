@@ -74,6 +74,14 @@ o.window({ class = ".*[Rr]esolve.*", title = "^resolve$" }, { stay_focused = fal
 -- it reflow the tiling layout would shove the real windows around twice. Same
 -- treatment Omarchy gives its own transient terminals (apps/localsend.lua).
 --
--- The size is deliberate: the picker uses a 55% preview pane, and below about
--- 1000px wide the preview is too narrow to read code in.
-o.window("org\\.omarchy\\.fzf-open", { float = true, center = true, size = { 1100, 700 } })
+-- Sized RELATIVE TO THE MONITOR, not in fixed pixels. A hardcoded 1100x700
+-- was correct at scale 2 (logical 1280x800) and broke the moment the panel
+-- went to scale 4: logical space becomes 640x400, so the window overhung every
+-- edge and centered at -230,-150 -- half of it off-screen, exactly what
+-- omarchy-center-floating exists to rescue. Hyprland evaluates these
+-- expressions per monitor, the way apps/webcam-overlay.lua does, so this now
+-- follows any scale or rotation change by itself.
+o.window(
+  "org\\.omarchy\\.fzf-open",
+  { float = true, center = true, size = { "(monitor_w*4/5)", "(monitor_h*4/5)" } }
+)
