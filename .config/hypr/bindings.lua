@@ -87,6 +87,29 @@ o.bind(
 -- only the first word survives as the message.
 o.bind("SUPER + CTRL + G", "Gather floating windows", "omarchy-center-floating --notify")
 
+-- Passwords: KeePassXC.
+--
+-- Omarchy's default on this key (bindings/applications.lua:20) launches a
+-- different password manager, which is not installed here, so the key only
+-- offered to install it. KeePassXC is the password manager on this machine;
+-- the default's installer row is also hidden from the menu in
+-- omarchy/extensions/omarchy-menu.jsonc.
+--
+-- Launched through ~/.local/bin/keepassxc-scaled, not keepassxc directly:
+-- KeePassXC is pinned to XWayland (native Wayland breaks its clicks when
+-- tiled) and Omarchy sets xwayland:force_zero_scaling, so it must scale itself
+-- via QT_SCALE_FACTOR read from the focused monitor. See the wrapper's header.
+--
+-- focus matches the X11 class "KeePassXC", NOT the Wayland app-id
+-- org.keepassxc.KeePassXC -- it runs on XWayland, so the class is what
+-- Hyprland sees. Verified against a live window. This makes the key
+-- launch-or-focus, so pressing it again raises the existing window rather
+-- than stacking instances (KeePassXC is single-instance anyway, and a second
+-- launch would otherwise just re-prompt).
+hl.unbind("SUPER + SHIFT + SLASH")
+o.bind("SUPER + SHIFT + SLASH", "Passwords (KeePassXC)",
+  { launch = "keepassxc-scaled", focus = "^KeePassXC$" })
+
 -- fzf file picker: choose a file, open it in its default app, close the picker.
 --
 -- Displaces Omarchy's "Tiled full screen"

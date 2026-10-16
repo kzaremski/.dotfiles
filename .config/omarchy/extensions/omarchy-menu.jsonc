@@ -163,6 +163,19 @@
   // the Apps section already does that, detached and without a terminal.
   "trigger.utilities.run": {"icon":"\uf120","label":"Run command","aliases":["run","exec","command","shell","cmd"],"description":"Type a shell command and see its output","action":"omarchy-run-command"},
 
-  "trigger.utilities.center-floating": {"icon":"\uf05b","label":"Centre floating windows","aliases":["center","centre","floating","offscreen","lost","rescue"],"description":"Pull floating windows that drifted off-screen back onto a monitor","action":"omarchy-center-floating --all --notify"}
+  "trigger.utilities.center-floating": {"icon":"\uf05b","label":"Centre floating windows","aliases":["center","centre","floating","offscreen","lost","rescue"],"description":"Pull floating windows that drifted off-screen back onto a monitor","action":"omarchy-center-floating --all --notify"},
+
+  // ---- Hide the 1Password installer row --------------------------------
+  // Omarchy's default menu offers to install 1Password
+  // (default/omarchy/omarchy-menu.jsonc, id install.service.1password), shown
+  // whenever the package is absent -- which it permanently is here, because
+  // KeePassXC is the password manager on this machine. That default file is
+  // package-owned and must not be edited: an omarchy update would revert it.
+  //
+  // Instead, reuse the same id. mergeMenuSources (MenuModel.js:65-81) merges
+  // field by field, so overriding only `when` leaves the row's label, icon and
+  // action intact while a condition that always fails keeps it hidden.
+  // `false` exits 1, and a `when` that fails hides the row.
+  "install.service.1password": {"when":"false"}
 
 }
