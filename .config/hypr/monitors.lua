@@ -1,10 +1,43 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
 -- List current monitors and supported resolutions with: hyprctl monitors all
 
-local omarchy_gdk_scale = 2
-local omarchy_monitor_scale = 2
+-- Scale for the built-in panel. The names here are deliberately NOT the ones
+-- Omarchy uses, and that is the whole point.
+--
+-- omarchy-hyprland-monitor-scaling (SUPER+SLASH up, SUPER+ALT+SLASH down)
+-- applies a change to the FOCUSED monitor, which is right, but then persists
+-- it by sed-ing a line-anchored `local omarchy_monitor_scale` in this file --
+-- with no knowledge of which output it just changed. Those variables fed the
+-- internal panel rule below, so scaling a DOCK monitor silently rewrote the
+-- laptop panel's scale.
+--
+-- That is not hypothetical. Per ~/.local/state/omarchy/monitor-scaling.log,
+-- seven presses on DP-7/DP-9 while docked (2026-10-17 13:35 and 2026-10-18
+-- 12:12) each took the dock from 1 to 1.25 and each also stamped 1.25 in
+-- here. Undocking then came up at 1.25 on a 343 PPI panel: roughly 2.9x
+-- smaller than a 96 PPI desktop.
+--
+-- Renaming makes that sed find nothing. Its fallback branch looks for a
+-- generic catch-all monitor rule, which this file deliberately lacks (see the
+-- hotplug note below), so neither branch matches and nothing in here can be
+-- rewritten behind our back.
+--
+-- CONSEQUENCE: both keys still change scale live, but no longer persist it.
+-- Making a change permanent means editing the value here. That is intended --
+-- the correct scale is per-display and one global cannot express it.
+--
+-- Why 2: the panel is 1600x2560 over 12x19 cm (8.8 in) = 343 PPI. The rungs
+-- are 1, 1.25, 1.6, 2, 3.2, 4 (3 is skipped because 2560/3 is not a whole
+-- number of logical pixels). 1.25 reads as far too small and 3.2 as far too
+-- large; 2 is the long-standing value for this machine.
+local internal_scale = 2
 
-hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
+-- GTK honours only integer GDK_SCALE values, so this is the nearest whole
+-- number rather than internal_scale itself. They agree at 2; at a fractional
+-- panel scale XWayland GTK apps render slightly off from native Wayland ones.
+local internal_gdk_scale = 2
+
+hl.env("GDK_SCALE", tostring(internal_gdk_scale))
 
 -- GPD Pocket 4 built-in panel.
 --
@@ -42,7 +75,7 @@ if panel and panel ~= "" then
     output = panel,
     mode = "preferred",
     position = "auto",
-    scale = omarchy_monitor_scale,
+    scale = internal_scale,
     transform = 3,
   })
 end
