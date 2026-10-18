@@ -53,27 +53,17 @@ file=$(
 
 [ -n "$file" ] || exit 0
 
-# The -f is mandatory. Without it setsid does NOT fork here -- it forks only
-# when already a process group leader, which it is not when run from this
-# script -- so it execs in place and xdg-open becomes a FOREGROUND child that
-# bash waits on. xdg-open itself does not return until the application it
-# launched exits, so the picker's terminal stayed open for the entire life of
-# the opened app, which is the one thing this binding must not do.
-# -f always forks and the parent returns at once, so bash reaches the end of
-# the script and foot closes. uwsm-app still places the app in its own systemd
-# scope (verified: app-Hyprland-xdg\x2dopen-*.scope), so it outlives us.
 # Plain xdg-open. This script deliberately does NOT inspect the handler or
-# special-case terminal apps: xdg-open is xdg-open, and a picker is not the
-# right place to reimplement desktop-entry launching. A handler that needs a
-# terminal is the handler's problem to declare -- see
-# ~/.local/share/applications/nvim.desktop, which wraps nvim in a terminal so
-# that EVERY launcher works, not just this one.
+# special-case terminal apps: xdg-open is xdg-open, and a picker has no
+# business reimplementing desktop-entry launching.
 #
-# The -f is mandatory. Without it setsid forks only when already a process
-# group leader, which it is not when invoked from this script, so it execs in
-# place and xdg-open becomes a foreground child that bash waits on. xdg-open
-# does not return until the app it launched exits, so the picker's terminal
-# stayed up for the whole life of the opened app. With -f the parent returns
-# at once, bash reaches the end of the script, and foot closes. uwsm-app still
-# puts the app in its own systemd scope, so it outlives this terminal.
+# The -f is mandatory. Without it setsid forks only when it is already a
+# process group leader, which it is not when invoked from this script, so it
+# execs in place and xdg-open becomes a FOREGROUND child that bash waits on.
+# xdg-open does not return until the application it launched exits, so the
+# picker's terminal stayed open for the whole life of the opened app -- pick an
+# xlsx, LibreOffice opens correctly, and the picker lingers until you close it
+# by hand. With -f the parent returns at once, bash reaches the end of the
+# script, and foot closes. uwsm-app still puts the app in its own systemd scope
+# (app-Hyprland-xdg\x2dopen-*.scope), so it outlives this terminal.
 setsid -f uwsm-app -- xdg-open "$ROOT/$file" </dev/null >/dev/null 2>&1
