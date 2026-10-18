@@ -53,4 +53,45 @@ file=$(
 
 [ -n "$file" ] || exit 0
 
-setsid uwsm-app -- xdg-open "$ROOT/$file" >/dev/null 2>&1
+# The -f is mandatory. Without it setsid does NOT fork here -- it forks only
+# when already a process group leader, which it is not when run from this
+# script -- so it execs in place and xdg-open becomes a FOREGROUND child that
+# bash waits on. xdg-open itself does not return until the application it
+# launched exits, so the picker's terminal stayed open for the entire life of
+# the opened app, which is the one thing this binding must not do.
+# -f always forks and the parent returns at once, so bash reaches the end of
+# the script and foot closes. uwsm-app still places the app in its own systemd
+# scope (verified: app-Hyprland-xdg\x2dopen-*.scope), so it outlives us.
+target="$ROOT/$file"
+
+# Does this file's handler need a terminal? nvim.desktop is the text/plain
+# handler here and is Terminal=true, which covers text, markdown, shell
+# scripts and source files -- probably most of what gets picked. Launched
+# detached it runs with stdio on /dev/null and NO window at all: the file
+# silently never opens. So resolve the handler and give terminal apps a
+# terminal.
+needs_tty=false
+mime=$(xdg-mime query filetype "$target" 2>/dev/null | head -1)
+if [ -n "$mime" ]; then
+  entry=$(xdg-mime query default "$mime" 2>/dev/null | head -1)
+  if [ -n "$entry" ]; then
+    for dir in "$HOME/.local/share/applications" /usr/local/share/applications \
+               /usr/share/applications; do
+      if [ -f "$dir/$entry" ]; then
+        grep -qiE '^[[:space:]]*Terminal[[:space:]]*=[[:space:]]*true' "$dir/$entry" \
+          && needs_tty=true
+        break
+      fi
+    done
+  fi
+fi
+
+if [ "$needs_tty" = true ]; then
+  # omarchy-launch-tui opens foot and runs xdg-open with a real pty, so the
+  # terminal app gets a window. It ends in `exec setsid uwsm-app`, and that
+  # bare setsid does not fork from here, so it still needs setsid -f in front
+  # or this script would wait on it -- the same trap as below.
+  setsid -f omarchy-launch-tui xdg-open "$target" </dev/null >/dev/null 2>&1
+else
+  setsid -f uwsm-app -- xdg-open "$target" </dev/null >/dev/null 2>&1
+fi
