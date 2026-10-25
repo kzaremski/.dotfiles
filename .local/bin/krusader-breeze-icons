@@ -1,0 +1,54 @@
+#!/bin/bash
+# Launch Krusader with KDE's own Breeze icons instead of the desktop's Yaru set.
+#
+# THE PROBLEM: Krusader is a KF6 app on a desktop that has no KDE platform
+# theme. QT_QPA_PLATFORMTHEME=gtk3 makes Qt take the GTK icon theme, which here
+# is Yaru. Yaru has no artwork for KDE-specific action names -- archive-insert,
+# archive-extract, edit-select, pin and friends are all missing -- so
+# KIconTheme's hardcoded fallback supplies them from BREEZE, and that fallback
+# is always the LIGHT variant. Light Breeze icons are dark strokes, so on a dark
+# toolbar they come out almost invisible while the rest of the toolbar is
+# full-colour Yaru. Upstream knows: kiconthemes MR 95 teaches the fallback to
+# follow a dark variant, but only when the PLATFORM THEME sets one, and qgtk3
+# sets no fallback at all.
+#
+# WHAT DOESN'T WORK, measured, so it is not retried:
+#   * kdeglobals [Icons] Theme=breeze-dark. Only honoured by apps that call
+#     KIconTheme::initTheme(), which is opt-in; `nm -D /usr/bin/krusader` shows
+#     Krusader does not. No effect whatsoever.
+#   * A wrapper icon theme with Inherits=Yaru-...,breeze-dark,hicolor, tried
+#     both with an empty Directories key and with a valid one. The Yaru half of
+#     the chain resolved, the breeze-dark half never did: the Breeze fallback is
+#     reached before the later parents, so the light icons still won.
+#
+# WHAT WORKS: alias the theme NAME. Krusader asks for whatever name GTK reports,
+# so a directory of that name earlier in XDG_DATA_DIRS, symlinked to breeze-dark,
+# answers the question first. Scoped to this process, so GTK apps keep their Yaru
+# icons and the desktop is untouched -- this is deliberately NOT a global
+# gsettings change, which would strip the theme accent colour out of Nautilus
+# and everything else that uses it.
+set -uo pipefail
+
+theme=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)
+theme=${theme#\'}
+theme=${theme%\'}
+
+# Match the light/dark variant the desktop is already on. The theme-set hook
+# ~/.config/omarchy/hooks/theme-set.d/dark-icon-theme keeps that name's "-dark"
+# suffix in step with the Omarchy theme's mode, so keying off it here is enough.
+case $theme in
+*-dark) breeze=breeze-dark ;;
+*) breeze=breeze ;;
+esac
+
+# Nothing to alias if the desktop is already on the theme we would point at, or
+# if the name is unreadable, or if Breeze is not installed.
+alias_root="${XDG_CACHE_HOME:-$HOME/.cache}/krusader-icons"
+if [[ -n $theme && $theme != "$breeze" && -f /usr/share/icons/$breeze/index.theme ]]; then
+  if mkdir -p "$alias_root/icons" 2>/dev/null; then
+    ln -sfn "/usr/share/icons/$breeze" "$alias_root/icons/$theme"
+    export XDG_DATA_DIRS="$alias_root:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  fi
+fi
+
+exec krusader "$@"

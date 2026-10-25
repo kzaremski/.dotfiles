@@ -57,11 +57,19 @@ o.bind("SUPER + CTRL + U", "Symbols", "omarchy-menu summon trigger.symbols")
 -- matching after the first directory change. The class never changes.
 -- omarchy-launch-or-focus wraps the pattern in \b...\b, which the dots in the
 -- app-id satisfy.
+--
+-- Launched through ~/.local/bin/krusader-breeze-icons, which gives it KDE's
+-- Breeze icons instead of the desktop's Yaru set. Yaru has no artwork for the
+-- KDE action names Krusader's toolbar uses, and the fallback that fills the
+-- gaps is always LIGHT Breeze, so half the toolbar was dark strokes on a dark
+-- bar. The wrapper has the full diagnosis, including the two fixes that look
+-- obvious and do nothing. ~/.local/share/applications/org.kde.krusader.desktop
+-- points at the same wrapper so a menu launch matches this key.
 hl.unbind("SUPER + SHIFT + F")
 o.bind(
   "SUPER + SHIFT + F",
   "File manager (Krusader)",
-  { launch = "krusader", focus = "org\\.kde\\.krusader" }
+  { launch = "krusader-breeze-icons", focus = "org\\.kde\\.krusader" }
 )
 
 -- yazi moves off SUPER+SHIFT+F to make room for Krusader.

@@ -107,6 +107,15 @@ dotfiles:
     description: Pick a file with fzf and open it detached, then close the terminal
     labels: [tools, omarchy, wayland, current]
 
+  # Krusader's toolbar uses KDE action icon names that Yaru does not ship, and
+  # the fallback that fills the gaps is always LIGHT Breeze -- dark strokes on a
+  # dark toolbar. This aliases the icon theme name to breeze-dark for Krusader
+  # alone, leaving the desktop's Yaru icons alone.
+  - source: .local/bin/krusader-breeze-icons
+    dest: .local/bin/krusader-breeze-icons
+    description: Launch Krusader with Breeze icons instead of the desktop's Yaru set
+    labels: [apps, omarchy, wayland, current]
+
   - source: .local/bin/install-fonts
     dest: .local/bin/install-fonts
     description: Add fonts to ~/Nextcloud/Fonts, refresh caches, print per-app restart steps
@@ -283,6 +292,11 @@ dotfiles:
     dest: .local/share/applications/org.keepassxc.KeePassXC.desktop
     description: KeePassXC launcher pinned to XWayland with runtime scaling
     labels: [apps, omarchy, current]
+
+  - source: .local/share/applications/org.kde.krusader.desktop
+    dest: .local/share/applications/org.kde.krusader.desktop
+    description: Krusader launcher via krusader-breeze-icons (dark KDE icons)
+    labels: [apps, omarchy, wayland, current]
 
   - source: .local/share/applications/org.kde.skanpage.desktop
     dest: .local/share/applications/org.kde.skanpage.desktop
