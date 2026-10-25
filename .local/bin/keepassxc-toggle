@@ -1,0 +1,112 @@
+#!/bin/bash
+# Show/hide KeePassXC on one key. Bound to SUPER+SHIFT+SLASH.
+#
+# Four states, in the order the key cycles them:
+#   not running      -> launch it (keepassxc-scaled, as the key always did)
+#   open, unfocused  -> focus it, switching to its workspace
+#   open, focused    -> hide it on a special workspace
+#   hidden           -> bring it back to whatever workspace you are on now
+#
+# Hiding parks the window on a special workspace rather than closing it, so the
+# database stays open and unlocked. It gets a special workspace of its own
+# rather than Omarchy's shared "scratchpad" on SUPER+S, so the two keys cannot
+# fight over one overlay.
+#
+# WHERE IT COMES BACK: a hidden window returns to the ACTIVE workspace, not the
+# one it was hidden from. That is the useful behavior for a password manager --
+# it turns up where you are working -- but it does mean the window stops having
+# a fixed home once you start toggling it.
+#
+# Every dispatch targets the window BY ADDRESS. Focusing it first and then
+# acting on the active window would be shorter, but focusing a window on another
+# workspace switches you to that workspace, so hiding would strand you on
+# whichever workspace KeePassXC happened to be sitting on.
+#
+# The class is the X11 one, "KeePassXC", not the Wayland app-id
+# org.keepassxc.KeePassXC: KeePassXC is pinned to XWayland here because native
+# Wayland breaks its clicks when tiled. See keepassxc-scaled.
+set -uo pipefail
+
+CLASS='^KeePassXC$'
+HIDDEN='special:keepassxc'
+
+clients=$(hyprctl clients -j 2>/dev/null) || clients='[]'
+mapfile -t addrs < <(jq -r --arg c "$CLASS" '.[] | select(.class | test($c)) | .address' <<<"$clients")
+
+# No window at all. KeePassXC is single-instance, so this also covers it running
+# with its window closed to the tray: the second invocation asks the live
+# instance to show itself rather than starting a second copy.
+if ((${#addrs[@]} == 0)); then
+  exec setsid uwsm-app -- keepassxc-scaled
+fi
+
+focus_window() {
+  # The legacy `dispatch focuswindow address:...` form cannot work on this
+  # machine: the Lua parser evaluates the argument and chokes on the colon.
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$1\" })" >/dev/null 2>&1
+}
+
+focus_workspace() {
+  hyprctl dispatch "hl.dsp.focus({ workspace = \"$1\" })" >/dev/null 2>&1
+}
+
+move_window() {
+  hyprctl dispatch \
+    "hl.dsp.window.move({ workspace = \"$2\", window = \"address:$1\", follow = false })" \
+    >/dev/null 2>&1
+}
+
+holds_focus() {
+  local now
+  now=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty')
+  [[ -n $now && " ${addrs[*]} " == *" $now "* ]]
+}
+
+main=${addrs[0]}
+ws=$(jq -r --arg a "$main" '.[] | select(.address == $a) | .workspace.name' <<<"$clients")
+
+if [[ $ws == "$HIDDEN" ]]; then
+  target=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.name // empty')
+  # Never "restore" onto a special workspace: the window would land behind a
+  # different overlay with no key to get it back.
+  [[ -z $target || $target == special:* ]] && target=1
+  # Every matching window, not just the first: KeePassXC's dialogs carry the
+  # same class, and one left behind on the hidden workspace is stranded.
+  for a in "${addrs[@]}"; do move_window "$a" "$target"; done
+  focus_window "$main"
+
+elif holds_focus; then
+  here=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.name // empty')
+  mon=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.monitorID // 0')
+  for a in "${addrs[@]}"; do move_window "$a" "$HIDDEN"; done
+
+  # Pin the view back where it was. Left to itself Hyprland picks the next
+  # window by its own history, which measurably jumped to a foot terminal on a
+  # DIFFERENT workspace and dragged the screen along with it -- hiding the
+  # password manager should not move you off the workspace you are working on.
+  focus_workspace "$here"
+
+  # THE WINDOW KEEPS KEYBOARD FOCUS AFTER A SILENT MOVE. When another window
+  # shares the workspace Hyprland hands focus to it and this is a no-op, but
+  # when KeePassXC was alone there focus stays on the now-invisible window and
+  # everything typed goes INTO IT. Verified with wtype against a hidden
+  # terminal: the keystrokes landed in the hidden window's shell.
+  #
+  # Hyprland only recomputes keyboard focus on a workspace switch, so bounce off
+  # a neighbouring workspace and come straight back. The bounce prefers a
+  # workspace already open on this monitor, so the flash stays on one screen;
+  # with no other workspace anywhere it falls back to a scratch number, which
+  # Hyprland creates empty and destroys again on the way back.
+  if holds_focus && [[ -n $here ]]; then
+    bounce=$(jq -r --arg h "$here" --argjson m "$mon" '
+      [.[] | select(.name != $h and (.name | startswith("special:") | not))]
+      | (map(select(.monitorID == $m)) + .) | first | .name // empty
+    ' <<<"$(hyprctl workspaces -j 2>/dev/null || echo '[]')")
+    [[ -z $bounce ]] && bounce=99
+    focus_workspace "$bounce"
+    focus_workspace "$here"
+  fi
+
+else
+  focus_window "$main"
+fi

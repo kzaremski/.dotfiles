@@ -36,16 +36,9 @@ o.bind("SUPER + CTRL + U", "Symbols", "omarchy-menu summon trigger.symbols")
 
 -- Krusader, the twin-panel file manager, on the file-manager key.
 --
--- Omarchy binds SUPER+SHIFT+F to nautilus by default. Three file managers now
--- share the F keys, one each:
---   SUPER + SHIFT + F         Krusader -- twin-panel, the everyday one
---   SUPER + CTRL + SHIFT + F  yazi     -- TUI, when a terminal is in hand
---   SUPER + ALT + SHIFT + F   nautilus -- Omarchy's own "File manager (cwd)"
---
--- nautilus keeps that last key rather than a new one, and is kept deliberately:
--- it does gvfs mounting/unmounting and shows Nextcloud sync-status overlays,
--- neither of which the other two can do, and it stays the inode/directory
--- handler regardless of which key launches it.
+-- Omarchy binds SUPER+SHIFT+F to nautilus by default; this key held yazi
+-- before Krusader took it. yazi is now unbound -- `y` in the shell (.bashrc)
+-- still opens it and leaves the shell wherever you navigated to.
 --
 -- Krusader is Qt6/KF6 and runs NATIVE WAYLAND here -- verified xwayland=false,
 -- class org.kde.krusader -- so unlike KeePassXC it needs no QT_SCALE_FACTOR
@@ -72,14 +65,11 @@ o.bind(
   { launch = "krusader-breeze-icons", focus = "org\\.kde\\.krusader" }
 )
 
--- yazi moves off SUPER+SHIFT+F to make room for Krusader.
---
--- { tui = ... } routes through omarchy-launch-tui -> xdg-terminal-exec, and
--- ~/.config/xdg-terminals.list lists foot.desktop first, so this opens in foot.
--- focus = true picks omarchy-launch-or-focus-tui, so pressing the key again
--- raises the existing window (app-id org.omarchy.yazi) instead of stacking new
--- ones. yazi has its own tabs (t) when more than one pane is wanted.
-o.bind("SUPER + CTRL + SHIFT + F", "File manager (yazi)", { tui = "yazi", focus = true })
+-- Nautilus on its own key. Omarchy's own nautilus binding
+-- (SUPER+ALT+SHIFT+F) opens in the active terminal's cwd; this one is the
+-- plain launch. Reach for it for gvfs mounts and Nextcloud sync overlays,
+-- which the others cannot show. It is also still the inode/directory handler.
+o.bind("SUPER + CTRL + SHIFT + F", "File manager (nautilus)", { omarchy = "nautilus" })
 
 -- Reload the Hyprland config without logging out.
 --
@@ -125,15 +115,14 @@ o.bind("SUPER + CTRL + G", "Gather floating windows", "omarchy-center-floating -
 -- tiled) and Omarchy sets xwayland:force_zero_scaling, so it must scale itself
 -- via QT_SCALE_FACTOR read from the focused monitor. See the wrapper's header.
 --
--- focus matches the X11 class "KeePassXC", NOT the Wayland app-id
--- org.keepassxc.KeePassXC -- it runs on XWayland, so the class is what
--- Hyprland sees. Verified against a live window. This makes the key
--- launch-or-focus, so pressing it again raises the existing window rather
--- than stacking instances (KeePassXC is single-instance anyway, and a second
--- launch would otherwise just re-prompt).
+-- The key TOGGLES rather than only launch-or-focuses: not running launches it,
+-- unfocused focuses it, focused hides it, hidden brings it back. The states and
+-- the Hyprland focus traps behind them are documented in the script.
+--
+-- A plain command rather than { launch = ..., focus = ... }: that pair maps to
+-- omarchy-launch-or-focus, which can only launch or raise, never hide.
 hl.unbind("SUPER + SHIFT + SLASH")
-o.bind("SUPER + SHIFT + SLASH", "Passwords (KeePassXC)",
-  { launch = "keepassxc-scaled", focus = "^KeePassXC$" })
+o.bind("SUPER + SHIFT + SLASH", "Passwords (KeePassXC)", "keepassxc-toggle")
 
 -- fzf file picker: choose a file, open it in its default app, close the picker.
 --

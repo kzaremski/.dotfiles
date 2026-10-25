@@ -111,6 +111,13 @@ dotfiles:
   # the fallback that fills the gaps is always LIGHT Breeze -- dark strokes on a
   # dark toolbar. This aliases the icon theme name to breeze-dark for Krusader
   # alone, leaving the desktop's Yaru icons alone.
+  # SUPER+SHIFT+SLASH. Replaces omarchy-launch-or-focus on that key, which can
+  # launch or raise a window but never hide one.
+  - source: .local/bin/keepassxc-toggle
+    dest: .local/bin/keepassxc-toggle
+    description: Show/hide KeePassXC on one key, parking it on a special workspace
+    labels: [apps, omarchy, security, current]
+
   - source: .local/bin/krusader-breeze-icons
     dest: .local/bin/krusader-breeze-icons
     description: Launch Krusader with Breeze icons instead of the desktop's Yaru set
@@ -499,8 +506,8 @@ dotfiles:
     description: Ranger terminal file manager config
     labels: [tools, common, macos]
 
-  # yazi, the TUI file manager (SUPER+CTRL+SHIFT+F in foot; it moved off
-  # SUPER+SHIFT+F when Krusader took the main file-manager key).
+  # yazi, the TUI file manager. No key of its own since Krusader took
+  # SUPER+SHIFT+F; `y` in .bashrc opens it and keeps the shell's new cwd.
   #
   # File-level rather than the whole directory: plugins/ holds third-party code
   # that `ya pkg` clones, and package.toml already pins each plugin's revision,
