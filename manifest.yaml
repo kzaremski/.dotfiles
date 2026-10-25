@@ -65,6 +65,16 @@ dotfiles:
     description: Polkit agent clone - show the fingerprint icon with the lid shut
     labels: [wm, omarchy, security, current]
 
+  # Omarchy sets gtk-theme from the theme's MODE but icon-theme from a literal
+  # name in the theme's icons.theme, and most of its dark themes name the LIGHT
+  # Yaru variant there (tokyo-night says Yaru-magenta). This hook runs after
+  # omarchy-theme-set-gnome and moves the icon theme to the matching -dark or
+  # light spelling, keeping whatever accent colour the theme picked.
+  - source: .config/omarchy/hooks/theme-set.d/dark-icon-theme
+    dest: .config/omarchy/hooks/theme-set.d/dark-icon-theme
+    description: Theme hook - keep icons on the dark Yaru variant for dark themes
+    labels: [wm, omarchy, wayland, current]
+
   # Electron reads XDG_CURRENT_DESKTOP to choose a credential backend and does
   # not recognise "Hyprland"; without this it can fall back to plaintext and
   # report that sign-in will not be saved.

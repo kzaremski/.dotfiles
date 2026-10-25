@@ -1,0 +1,48 @@
+#!/bin/bash
+# Keep the GNOME icon theme on the dark variant whenever the Omarchy theme is
+# dark. Run as a theme-set hook; $1 is the snake-cased theme name.
+#
+# WHY THIS EXISTS: omarchy-theme-set-gnome sets gtk-theme from the theme's
+# MODE (Adwaita-dark for a dark theme) but sets icon-theme from the theme's
+# icons.theme file, which is a literal name. Most of Omarchy's dark themes name
+# the LIGHT Yaru variant there -- tokyo-night says "Yaru-magenta", not
+# "Yaru-magenta-dark" -- so a dark desktop gets light-mode icons. Only
+# solitude ships a "-dark" name. This hook reconciles the two.
+#
+# It runs AFTER omarchy-theme-set-gnome: omarchy-theme-set puts that script in
+# a run_parallel batch and waits for the whole batch before calling
+# `omarchy-hook theme-set`, so this is free to overwrite what it set.
+#
+# This keeps each theme's accent colour. It only ever moves between the "-dark"
+# and plain spellings of whatever Omarchy already chose, so a new theme with a
+# new accent needs no change here.
+set -uo pipefail
+
+THEME_DIR="$HOME/.local/state/omarchy/current/theme"
+
+mode=$(omarchy-theme-color --file "$THEME_DIR/colors.toml" mode 2>/dev/null)
+
+current=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null)
+current=${current#\'}
+current=${current%\'}
+[[ -n $current ]] || exit 0
+
+base=${current%-dark}
+if [[ $mode == "light" ]]; then
+  want="$base"
+else
+  want="$base-dark"
+fi
+
+[[ $want == "$current" ]] && exit 0
+
+# Only switch to a theme that is actually installed. Several Omarchy themes
+# name a Yaru colour that is not packaged here (vantablack asks for Yaru-gray,
+# white for Yaru-grey), and a missing icon theme leaves apps with no icons at
+# all rather than falling back gracefully.
+for dir in "$HOME/.local/share/icons" /usr/share/icons; do
+  if [[ -f "$dir/$want/index.theme" ]]; then
+    gsettings set org.gnome.desktop.interface icon-theme "$want"
+    exit 0
+  fi
+done
