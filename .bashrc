@@ -31,7 +31,7 @@ fi
 # directory out on exit, and this reads it back and cds there.
 #
 # `y` rather than overriding `yazi`: keeping the bare command untouched means
-# scripts and the SUPER+SHIFT+F binding behave normally.
+# scripts and the SUPER+CTRL+SHIFT+F binding behave normally.
 y() {
   local tmp cwd
   tmp="$(mktemp -t yazi-cwd.XXXXXX)" || return

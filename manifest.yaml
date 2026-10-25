@@ -475,7 +475,8 @@ dotfiles:
     description: Ranger terminal file manager config
     labels: [tools, common, macos]
 
-  # yazi, the TUI file manager (SUPER+SHIFT+F in foot).
+  # yazi, the TUI file manager (SUPER+CTRL+SHIFT+F in foot; it moved off
+  # SUPER+SHIFT+F when Krusader took the main file-manager key).
   #
   # File-level rather than the whole directory: plugins/ holds third-party code
   # that `ya pkg` clones, and package.toml already pins each plugin's revision,

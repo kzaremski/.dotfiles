@@ -34,27 +34,44 @@
 -- SUPER+CTRL+U because S/E and most other CTRL combos are already bound.
 o.bind("SUPER + CTRL + U", "Symbols", "omarchy-menu summon trigger.symbols")
 
--- yazi, the TUI file manager, on the file-manager key.
+-- Krusader, the twin-panel file manager, on the file-manager key.
 --
--- Omarchy binds SUPER+SHIFT+F to nautilus by default; nautilus moves off this
--- key but stays on SUPER+ALT+SHIFT+F ("File manager (cwd)") and is still the
--- inode/directory handler. It is kept deliberately: it does gvfs
--- mounting/unmounting and shows Nextcloud sync-status overlays, neither of
--- which a terminal file manager can do.
+-- Omarchy binds SUPER+SHIFT+F to nautilus by default. Three file managers now
+-- share the F keys, one each:
+--   SUPER + SHIFT + F         Krusader -- twin-panel, the everyday one
+--   SUPER + CTRL + SHIFT + F  yazi     -- TUI, when a terminal is in hand
+--   SUPER + ALT + SHIFT + F   nautilus -- Omarchy's own "File manager (cwd)"
+--
+-- nautilus keeps that last key rather than a new one, and is kept deliberately:
+-- it does gvfs mounting/unmounting and shows Nextcloud sync-status overlays,
+-- neither of which the other two can do, and it stays the inode/directory
+-- handler regardless of which key launches it.
+--
+-- Krusader is Qt6/KF6 and runs NATIVE WAYLAND here -- verified xwayland=false,
+-- class org.kde.krusader -- so unlike KeePassXC it needs no QT_SCALE_FACTOR
+-- wrapper. Qt6 reads each output's scale itself, so it follows the internal
+-- panel at 2 and the docked VE248s at 1 without being relaunched.
+--
+-- focus matches the APP-ID, not the title: krusader rewrites its title to the
+-- current path as you navigate, so a "^Krusader$" title pattern would stop
+-- matching after the first directory change. The class never changes.
+-- omarchy-launch-or-focus wraps the pattern in \b...\b, which the dots in the
+-- app-id satisfy.
+hl.unbind("SUPER + SHIFT + F")
+o.bind(
+  "SUPER + SHIFT + F",
+  "File manager (Krusader)",
+  { launch = "krusader", focus = "org\\.kde\\.krusader" }
+)
+
+-- yazi moves off SUPER+SHIFT+F to make room for Krusader.
 --
 -- { tui = ... } routes through omarchy-launch-tui -> xdg-terminal-exec, and
 -- ~/.config/xdg-terminals.list lists foot.desktop first, so this opens in foot.
 -- focus = true picks omarchy-launch-or-focus-tui, so pressing the key again
 -- raises the existing window (app-id org.omarchy.yazi) instead of stacking new
 -- ones. yazi has its own tabs (t) when more than one pane is wanted.
-hl.unbind("SUPER + SHIFT + F")
-o.bind("SUPER + SHIFT + F", "File manager (yazi)", { tui = "yazi", focus = true })
-
--- Nautilus on its own key, since yazi took SUPER+SHIFT+F. Omarchy's own
--- nautilus binding (SUPER+ALT+SHIFT+F) opens in the active terminal's cwd;
--- this one is the plain launch. Reach for it for gvfs mounts and Nextcloud
--- sync overlays, which a TUI cannot show.
-o.bind("SUPER + CTRL + SHIFT + F", "File manager (nautilus)", { omarchy = "nautilus" })
+o.bind("SUPER + CTRL + SHIFT + F", "File manager (yazi)", { tui = "yazi", focus = true })
 
 -- Reload the Hyprland config without logging out.
 --
