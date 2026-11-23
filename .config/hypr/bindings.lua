@@ -155,3 +155,10 @@ o.bind("SUPER + CTRL + F", "Open file (fzf)", { tui = "fzf-open" })
 -- the same thing from a virtual uinput pointer, so it works from the keyboard
 -- with the lid shut.
 o.bind("SUPER + CTRL + M", "Unstick mouse", "omarchy-unstick-mouse")
+
+-- Dictation keys from before Alt + Space and Right Alt became the defaults.
+-- Remove these lines to give the keys back to applications.
+if o.dictation_installed and o.dictation_installed() then
+  o.bind("SUPER + CTRL + X", "Toggle dictation", "omarchy-dictation toggle")
+  o.bind_hold("F9", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
+end

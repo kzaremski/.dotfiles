@@ -126,8 +126,10 @@ end
 --   live:  status=connected  enabled=enabled   dpms=On
 --   dead:  status=connected  enabled=disabled  dpms=Off
 --
--- Trusting EDID pinned workspaces 1-5 to a black screen -- one of them holding
--- a window -- while the overflow landed on a ghost workspace 11.
+-- Trusting EDID put a monitor rule on a black screen and gave it a slot in the
+-- layout, so windows opened onto a display showing nothing. (Until 2026-11-07
+-- it also pinned workspaces 1-5 there; workspace placement is Omarchy's own
+-- since 4.5.0 -- see notes/hypr.md.)
 --
 -- Hyprland's own view would be the authority here, but `hyprctl monitors`
 -- cannot be called from this file: Hyprland does not serve IPC while it is
@@ -159,8 +161,9 @@ local right_state = drm_enabled(right_serial)
 -- about the VE248s gets it exactly backwards in the case that matters: with
 -- one panel absent and the other connected-but-dead, neither reads "enabled",
 -- the check concludes it is looking at a cold boot, falls back to presence and
--- hands all ten workspaces to the dead panel -- while the internal display,
--- which is lit and working, sits on a ghost workspace showing an empty desktop.
+-- treats the dead panel as usable, so both monitors get hardcoded side-by-side
+-- positions and the one that is actually lit is placed as though it had a
+-- working neighbor, leaving a hole in the layout where the black screen sits.
 local function any_output_enabled()
   local handle = io.popen([[grep -lx enabled /sys/class/drm/*/enabled 2>/dev/null | head -1]])
   if not handle then return false end
@@ -208,54 +211,3 @@ hl.monitor({
   position = have_left and "1920x0" or "auto",              -- RIGHT
   scale = 1,
 })
-
--- Pin workspaces to specific monitors at the docking station.
---
--- Both panels attached: 1-5 on the LEFT, 6-10 on the RIGHT (the bar renders
--- workspace 10 as "0", so that row reads 6 7 8 9 0).
---
--- Only ONE attached: all ten go to whichever survived. This dock drops a panel
--- when it heats up, and splitting the range in that state stranded half the
--- workspaces -- persistent = true still creates them, so 6-10 existed but sat
--- on a monitor that was gone, reachable by SUPER+6..0 yet displayed nowhere.
---
--- persistent = true keeps each workspace alive even when empty, so they always
--- appear in that monitor's bar row rather than popping in and out.
--- default = true makes that workspace the one the monitor lands on.
---
--- Neither attached: no rules at all. persistent = true creates the workspace
--- even when the monitor its rule names is absent -- known Hyprland behavior
--- (hyprwm/Hyprland#11758, #9947; Waybar hits it too, Alexays/Waybar#3110).
--- Undocked, these rules therefore claimed 1-10 for monitors that do not exist,
--- leaving the built-in panel with no workspace of its own: Hyprland allocated
--- it the first unclaimed number and every undocked boot landed on workspace 11.
--- Anything above 10 is unreachable (bindings/tiling.lua only generates
--- SUPER+1..0), so windows opened there were effectively lost. Skipping the
--- block entirely leaves 1-10 unclaimed and the panel boots onto workspace 1.
---
--- With a single monitor the bar hides empty slots anyway -- see laptopMode in
--- ~/.config/omarchy/plugins/kzaremski.workspaces/Workspaces.qml -- so all ten
--- being pinned does not fill the row with blanks.
---
--- Limitation: evaluated at config load. Docking, undocking or losing a panel
--- mid-session does not re-run it, so the layout only follows from the next
--- `hyprctl reload` (SUPER+SHIFT+R) or next login.
-local function pin_range(first, last, monitor, default_ws)
-  for ws = first, last do
-    hl.workspace_rule({
-      workspace = tostring(ws),
-      monitor = monitor,
-      persistent = true,
-      default = ws == default_ws,
-    })
-  end
-end
-
-if have_left and have_right then
-  pin_range(1, 5, dock_left, 1)
-  pin_range(6, 10, dock_right, 6)
-elseif have_left then
-  pin_range(1, 10, dock_left, 1)
-elseif have_right then
-  pin_range(1, 10, dock_right, 1)
-end
