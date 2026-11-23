@@ -1,0 +1,52 @@
+# DaVinci Resolve Studio derives its licensing "SysId" from the MAC address of
+# whichever interface getifaddrs() hands it. With nothing associated -- right
+# after a boot or a resume, before NetworkManager brings Wi-Fi up -- there is no
+# candidate interface at all, and Resolve logs:
+#
+#   ERROR Failed to read mac address from interface , using default value of
+#         '00:00:00:00:00:00'
+#   INFO  Local SysId:000000000000
+#   ERROR LeManager 24, 291        <- RLM rehost hostid mismatch
+#   ERROR LeManager 22, 334, -4
+#
+# and starts unactivated. Confirmed by exact correlation across 11 logged
+# launches: 9 with the SysId derived from the Wi-Fi MAC got "Using lic type:1",
+# while the 2 with SysId 000000000000 got the errors above. Nothing to do with reaching
+# Blackmagic's servers -- the license in /opt/resolve/.license is a node-locked
+# RLM file with a rehost= hostid and validates entirely offline.
+#
+# So: keep one always-up interface carrying that same MAC. A dummy link
+# discards every packet, is never bridged and never ARPs, so sharing the Wi-Fi
+# MAC is safe -- and sharing it is the point. Whichever interface Resolve
+# happens to pick, the SysId comes out identical, so this can never shift the
+# hostid and burn an activation.
+#
+# The MAC is read from the Wi-Fi device at boot rather than hard-coded, because
+# this repo is public. Ordered Before=NetworkManager.service so the address read
+# is the permanent one: NM randomizes the Wi-Fi MAC while scanning
+# (wifi.scan-rand-mac-address defaults to yes) and only resets it to the
+# permanent address on association. A locally-administered address is refused as
+# a safety net in case that ordering is ever lost.
+
+[Unit]
+Description=Stable MAC for DaVinci Resolve's license SysId with no network up
+After=network-pre.target systemd-udevd.service
+Wants=network-pre.target
+Before=NetworkManager.service
+ConditionPathIsDirectory=/opt/resolve
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for i in $(seq 20); do set -- /sys/class/net/wl*; [ -e "$1" ] && break; sleep 0.25; done; \
+  [ -e "$1" ] || { echo "no wl* interface; nothing to pin"; exit 0; }; \
+  mac=$(cat "$1/address"); \
+  case $mac in ?[26aeAE]:*) echo "$1 holds a locally-administered address ($mac); refusing to pin it"; exit 0;; esac; \
+  ip link del resolveid0 2>/dev/null; \
+  ip link add resolveid0 address "$mac" type dummy && \
+  ip address add 10.123.123.1/32 dev resolveid0 && \
+  ip link set resolveid0 up && echo "resolveid0 up with $mac (from $1)"'
+ExecStop=-/usr/bin/ip link del resolveid0
+
+[Install]
+WantedBy=multi-user.target

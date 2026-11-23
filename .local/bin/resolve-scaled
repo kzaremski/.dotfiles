@@ -12,29 +12,111 @@
 # Limitation: fixed at launch, like keepassxc-scaled. Docking or dragging the
 # window to a differently-scaled monitor mid-session will not update it --
 # quit and relaunch.
+#
+# TWO BUGS FIXED 2026-11-21, both of which bit on the same evening:
+#
+#   1. The running-instance guard was `! pgrep -x resolve`, which NEVER
+#      matches. Resolve's process comm is "GUI Thread", not "resolve", so the
+#      guard was always true and this script rewrote config.user.xml underneath
+#      a live Resolve -- which then overwrote it again on exit. Now matched on
+#      /proc/*/exe, which is exact.
+#
+#   2. When no monitor reported focused, the scale fell back to mons[0] --
+#      eDP-1, scale 2 -- so it could write DisplayScale 200 even when the
+#      window was about to open on a scale-1 dock monitor, making Resolve's UI
+#      larger than the screen. The fallback chain is now focused monitor ->
+#      monitor holding the active workspace -> SMALLEST scale present. Erring
+#      low is recoverable (a small UI is merely small); erring high is not.
+#
+# Every run appends one line to $LOG saying what it read and what it wrote, so
+# next time the scale comes out wrong there is a record instead of a guess.
 
 CONFIG="$HOME/.local/share/DaVinciResolve/configs/config.user.xml"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/resolve-scaled.log"
+RESOLVE_BIN="/opt/resolve/bin/resolve"
+
+log() {
+  mkdir -p "$(dirname "$LOG")" 2>/dev/null
+  printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >>"$LOG" 2>/dev/null
+}
+
+# Is Resolve already running?
+#
+# Do NOT use pgrep for this. The process comm is "GUI Thread", so `pgrep -x
+# resolve` finds nothing, and `pgrep -f` would risk matching this script's own
+# command line. Compare the exe symlink instead: exact, and it also catches the
+# crash reporter, which runs the same binary with -reportCrash.
+#
+# A package upgrade while Resolve runs leaves the target as "... (deleted)".
+resolve_running() {
+  local p target
+  for p in /proc/[0-9]*; do
+    target=$(readlink "$p/exe" 2>/dev/null) || continue
+    case "$target" in
+      "$RESOLVE_BIN" | "$RESOLVE_BIN (deleted)") return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# The monitor holding the active workspace: second-choice signal for when
+# Hyprland reports no focused monitor.
+active_mon=$(hyprctl activeworkspace -j 2>/dev/null |
+  python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin).get("monitor") or "")
+except Exception:
+    pass' 2>/dev/null)
 
 scale=$(hyprctl monitors -j 2>/dev/null | python3 -c '
-import json,sys
+import json, sys
+
+want = sys.argv[1] if len(sys.argv) > 1 else ""
+
 try:
     mons = json.load(sys.stdin)
 except Exception:
     print(1); raise SystemExit
+
+# A disabled output has no bearing on where a window will open.
+mons = [m for m in mons if not m.get("disabled")]
+if not mons:
+    print(1); raise SystemExit
+
+def scale_of(m):
+    try:
+        return float(m.get("scale") or 1)
+    except (TypeError, ValueError):
+        return 1.0
+
+# 1. The focused monitor. Best signal when there is one.
 for m in mons:
     if m.get("focused"):
-        print(m.get("scale") or 1); raise SystemExit
-print(mons[0].get("scale") if mons else 1)
-' 2>/dev/null)
+        print(scale_of(m)); raise SystemExit
+
+# 2. The monitor holding the active workspace.
+if want:
+    for m in mons:
+        if m.get("name") == want:
+            print(scale_of(m)); raise SystemExit
+
+# 3. The SMALLEST scale present -- deliberately, not the first monitor. Too
+#    small is usable, too big is not: DisplayScale 200 on a 1080p panel makes
+#    Resolve larger than the screen, with no way to shrink it from inside.
+print(min(scale_of(m) for m in mons))
+' "$active_mon" 2>/dev/null)
 
 case "$scale" in
-  ''|*[!0-9.]*) scale=1 ;;
+  '' | *[!0-9.]*) scale=1 ;;
 esac
 
-# Resolve is already running: it owns the config and rewrites it on exit, so
-# editing now would just be clobbered. Launch and let it raise the window.
-if [ -f "$CONFIG" ] && ! pgrep -x resolve >/dev/null 2>&1; then
-  python3 - "$CONFIG" "$scale" <<'PY'
+if resolve_running; then
+  # Resolve owns the config while it runs and rewrites it on exit, so editing
+  # now would be clobbered -- and a second launch only hands off to the running
+  # instance anyway, so the edit would apply to nothing. Just launch.
+  log "already running; left DisplayScale alone (scale=$scale active_mon=${active_mon:-none})"
+elif [ -f "$CONFIG" ]; then
+  result=$(python3 - "$CONFIG" "$scale" <<'PY'
 import re, sys
 path, scale = sys.argv[1], float(sys.argv[2])
 # Resolve accepts discrete percentages; round to the nearest 25 and clamp.
@@ -42,12 +124,21 @@ want = int(max(100, min(300, round(scale * 100 / 25) * 25)))
 try:
     s = open(path, encoding="utf-8").read()
 except Exception:
-    raise SystemExit(0)
+    print("config unreadable"); raise SystemExit(0)
+found = re.search(r"<DisplayScale>\s*(\d+)\s*</DisplayScale>", s)
+have = found.group(1) if found else "absent"
 new, n = re.subn(r"(<DisplayScale>)\s*\d+\s*(</DisplayScale>)",
                  r"\g<1>%d\g<2>" % want, s, count=1)
 if n and new != s:
     open(path, "w", encoding="utf-8").write(new)
+    print("DisplayScale %s -> %d" % (have, want))
+else:
+    print("DisplayScale left at %s (wanted %d)" % (have, want))
 PY
+  )
+  log "$result (scale=$scale active_mon=${active_mon:-none})"
+else
+  log "no config at $CONFIG; nothing to set (scale=$scale)"
 fi
 
-exec /opt/resolve/bin/resolve "$@"
+exec "$RESOLVE_BIN" "$@"
