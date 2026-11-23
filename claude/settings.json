@@ -1,10 +1,29 @@
 {
   "attribution": {
     "commit": "",
-    "pr": ""
+    "pr": "",
+    "sessionUrl": false
   },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/home/kzaremski/.claude/hooks/herdr-agent-state.sh' session",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "feedbackDrafts": "off",
   "tui": "fullscreen",
-  "theme": "dark",
+  "skipWorkflowUsageWarning": true,
+  "theme": "auto",
   "agentPushNotifEnabled": true,
-  "skipWorkflowUsageWarning": true
+  "enabledPlugins": {
+    "rust-analyzer-lsp@claude-plugins-official": true
+  }
 }

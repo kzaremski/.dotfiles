@@ -166,7 +166,6 @@ pydf
 python-gobject
 python-numpy
 python-poetry-core
-qemu-system-x86
 qemu-user-static-binfmt
 qrencode
 qt5-multimedia
