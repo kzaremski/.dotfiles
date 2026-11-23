@@ -216,6 +216,13 @@ dotfiles:
     description: Technical notes per topic - Omarchy/Hyprland, displays, Resolve, Affinity, hardware
     labels: [tools, omarchy, current]
 
+  # Hand-built Vulkan whisper.cpp lives outside PATH and needs 16 kHz mono input
+  # plus -mc 0 every time; this wraps both. See notes/transcription.md.
+  - source: .local/bin/transcribe
+    dest: .local/bin/transcribe
+    description: Speech-to-text via the local Vulkan whisper.cpp - writes .srt and .txt
+    labels: [tools, omarchy, current]
+
   - source: .local/bin/resolve-fix-audio
     dest: .local/bin/resolve-fix-audio
     description: Remux AAC to PCM in place so Resolve on Linux can read the audio (--check reports pending work)

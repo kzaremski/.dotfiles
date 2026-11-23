@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# transcribe -- speech-to-text via the locally built Vulkan whisper.cpp.
+#
+# Wraps the three things that are easy to get wrong by hand:
+#   1. input must be 16 kHz mono PCM WAV, whatever the source container is
+#   2. -mc 0 (max-context 0) is mandatory -- without it whisper.cpp falls into a
+#      repetition loop and emits the same phrase for minutes of audio
+#   3. the binary and model live outside PATH, in ~/.local/opt and voxtype's
+#      model dir, because this is a hand-built tree and not a package
+#
+# See notes/transcription.md for the build recipe and why its flags matter.
+
+set -euo pipefail
+
+WHISPER="${WHISPER_BIN:-$HOME/.local/opt/whisper-vulkan/bin/whisper-cli}"
+MODEL_DIR="${WHISPER_MODEL_DIR:-$HOME/.local/share/voxtype/models}"
+MODEL="${WHISPER_MODEL:-$MODEL_DIR/ggml-large-v3.bin}"
+LANG="en"
+OUTDIR=""
+KEEP_WAV=0
+THREADS=""
+declare -a FORMATS=(-osrt -otxt)
+
+usage() {
+  cat <<USAGE
+Usage: transcribe [options] FILE [FILE...]
+
+Transcribes audio or video to .srt and .txt beside the input (or in -o DIR).
+
+Options:
+  -m, --model FILE    ggml model (default: \$WHISPER_MODEL, else
+                      ~/.local/share/voxtype/models/ggml-large-v3.bin)
+  -l, --lang CODE     language code, or 'auto' to detect (default: en)
+  -o, --outdir DIR    write outputs here instead of beside the input
+  -f, --format LIST   comma-separated: srt,txt,vtt,csv,json,lrc (default: srt,txt)
+  -t, --threads N     threads to use (default: whisper.cpp's own default)
+      --keep-wav      keep the intermediate 16 kHz WAV
+  -h, --help          this text
+
+Models available:
+$(ls -1 "$MODEL_DIR" 2>/dev/null | sed 's/^/  /' || echo "  (none found in $MODEL_DIR)")
+USAGE
+}
+
+die() { printf 'transcribe: %s\n' "$*" >&2; exit 1; }
+
+declare -a INPUTS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -m|--model)   MODEL="${2:?--model needs a path}"; shift 2 ;;
+    -l|--lang)    LANG="${2:?--lang needs a code}"; shift 2 ;;
+    -o|--outdir)  OUTDIR="${2:?--outdir needs a path}"; shift 2 ;;
+    -t|--threads) THREADS="${2:?--threads needs a number}"; shift 2 ;;
+    -f|--format)
+      FORMATS=()
+      IFS=',' read -ra _f <<< "${2:?--format needs a list}"
+      for fmt in "${_f[@]}"; do
+        case "$fmt" in
+          srt) FORMATS+=(-osrt) ;; txt) FORMATS+=(-otxt) ;; vtt) FORMATS+=(-ovtt) ;;
+          csv) FORMATS+=(-ocsv) ;; json) FORMATS+=(-oj) ;;  lrc) FORMATS+=(-olrc) ;;
+          *) die "unknown format '$fmt'" ;;
+        esac
+      done
+      shift 2 ;;
+    --keep-wav)   KEEP_WAV=1; shift ;;
+    -h|--help)    usage; exit 0 ;;
+    --)           shift; INPUTS+=("$@"); break ;;
+    -*)           die "unknown option '$1' (try --help)" ;;
+    *)            INPUTS+=("$1"); shift ;;
+  esac
+done
+
+[[ ${#INPUTS[@]} -gt 0 ]] || { usage >&2; exit 2; }
+[[ -x "$WHISPER" ]] || die "whisper-cli not found at $WHISPER (see notes/transcription.md)"
+[[ -f "$MODEL"   ]] || die "model not found at $MODEL"
+command -v ffmpeg >/dev/null || die "ffmpeg is required"
+[[ -z "$OUTDIR" ]] || mkdir -p "$OUTDIR"
+
+status=0
+for input in "${INPUTS[@]}"; do
+  [[ -f "$input" ]] || { printf 'transcribe: no such file: %s\n' "$input" >&2; status=1; continue; }
+
+  base=$(basename "$input"); base="${base%.*}"
+  dir=${OUTDIR:-$(dirname "$input")}
+  out="$dir/$base"
+
+  if [[ $KEEP_WAV -eq 1 ]]; then
+    wav="$out.16k.wav"
+  else
+    wav=$(mktemp --suffix=.wav -t "transcribe-XXXXXX")
+    trap 'rm -f "$wav"' EXIT
+  fi
+
+  printf '==> %s\n' "$input"
+  # -vn drops video; 16 kHz mono s16le is the only input whisper.cpp handles correctly
+  ffmpeg -nostdin -loglevel error -y -i "$input" -vn -ac 1 -ar 16000 -c:a pcm_s16le "$wav" \
+    || { printf 'transcribe: ffmpeg failed on %s\n' "$input" >&2; status=1; continue; }
+
+  declare -a args=(-m "$MODEL" -f "$wav" -mc 0 "${FORMATS[@]}" -of "$out")
+  [[ "$LANG" == "auto" ]] || args+=(-l "$LANG")
+  [[ -z "$THREADS" ]]     || args+=(-t "$THREADS")
+
+  if "$WHISPER" "${args[@]}"; then
+    for f in "$out".{srt,txt,vtt,csv,json,lrc}; do [[ -f "$f" ]] && printf '    %s\n' "$f"; done
+  else
+    printf 'transcribe: whisper-cli failed on %s\n' "$input" >&2; status=1
+  fi
+
+  [[ $KEEP_WAV -eq 1 ]] || { rm -f "$wav"; trap - EXIT; }
+done
+exit $status
