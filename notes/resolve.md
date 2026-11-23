@@ -37,7 +37,7 @@ Fixes:
       ffmpeg -i in.MP4 -map 0 -c copy -c:a pcm_s16le -f mov out.MP4
 
   `-map 0` keeps DJI gyro/telemetry streams (2.5 Mb/s, needed by Gyroflow).
-  Verified on the CB650R shoot: `CAM dbgi`/`DJI dbgi` survives at an identical
+  Verified on a real multi-camera shoot: `CAM dbgi`/`DJI dbgi` survives at an identical
   bitrate and keeps its handler_name, which is what Gyroflow reads. ffprobe
   reports the remuxed data streams with codec_tag `stts` instead of
   `dbgi`/`djmd`/`mebx` -- that is a tag artifact of the remux, NOT data loss;
@@ -85,6 +85,68 @@ and `22, 334, -4` in the log. This was done once and cost an evening.
 Note `~/.local/share/DaVinciResolve/.LUT` is Resolve's processed cache, not the
 place to drop your own LUTs -- it renames `.ilut` to `_ilut` and generates .png
 thumbnails. Use /opt/resolve/LUT.
+
+## "Does not activate when off the network"
+
+**Not a network problem.** The license in `/opt/resolve/.license` is a
+node-locked RLM file (`hostid=rehost=...`) and validates entirely offline. What
+breaks is the *hostid*, and it is derived from a MAC address.
+
+Resolve calls `getifaddrs()` and takes the MAC of whichever interface it is
+handed, logging it as `Local SysId`. With nothing associated -- the window right
+after a boot or a resume, before NetworkManager brings Wi-Fi up -- there is no
+candidate interface, and the launch goes:
+
+    ERROR Failed to read mac address from interface , using default value of
+          '00:00:00:00:00:00'
+    INFO  Local SysId:000000000000  Hostname:pocket
+    ERROR LeManager 24, 291
+    ERROR LeManager 22, 334, -4
+
+against a good launch:
+
+    INFO  Local SysId:<the Wi-Fi MAC, no colons>  Hostname:pocket
+    INFO  LeManager Using lic type:1
+
+The correlation across 11 logged launches is exact: 9 with the Wi-Fi MAC got
+`lic type:1`, the 2 with `000000000000` got the errors. Both bad ones were
+launched in that pre-association gap (2026-10-28 08:44 after a resume,
+17:38 after a boot; Wi-Fi associated at 08:45:43 and 17:39:17, and the relaunch
+a minute later was licensed each time).
+
+Note those are the SAME `LeManager 24, 291` / `22, 334, -4` codes that a
+too-tight `.license` permission produces. The codes mean the rehost hostid did
+not match, not *why*. Check `Local SysId` a few lines above them before touching
+permissions.
+
+**Fix: `resolve-sysid-link.service`** (dotfiles, `--label system`) creates a
+dummy link `resolveid0` carrying the Wi-Fi MAC, so a MAC always exists.
+Sharing the MAC is deliberate: whichever interface Resolve picks the SysId comes
+out identical, so the hostid can never shift and burn an activation. A dummy
+link discards every packet and never ARPs, so the duplicate is invisible to the
+LAN. The MAC is read from `/sys/class/net/wl*/address` at boot rather than
+hard-coded, because the dotfiles repo is public; the unit is ordered
+`Before=NetworkManager.service` so that read lands on the permanent address
+(NM randomizes the Wi-Fi MAC while scanning and only resets it on association).
+`99-resolve-sysid-link.conf` marks the link unmanaged so NM ignores it.
+
+**Installed and enabled 2026-11-22.** `resolveid0` is up holding the Wi-Fi
+interface's permanent MAC -- the same value the licensed launches log as
+`Local SysId` -- and NM reports it unmanaged. The unit as written had a bug:
+`ip link add NAME type dummy address "$mac"` fails ("Garbage instead of
+arguments") because everything after `type TYPE` is parsed as type-specific
+options -- generic options go first: `ip link add NAME address "$mac" type
+dummy`.
+
+Fallback if the unit is ever not running: associate to anything at all before
+launching -- a hotspot with no working internet is enough, since only the MAC
+is wanted. Or just quit and relaunch once Wi-Fi is up.
+
+**Untested:** Ethernet. The dock's `enp196s0` has a different permanent MAC,
+and a locally-administered one (the low bit of the first octet is set), and `Local SysId` has never
+once been logged as that value -- every launch so far has been on Wi-Fi. If
+Resolve prefers the wired interface when docked, expect a hostid change and a
+re-activation prompt. The dummy link cannot prevent that.
 
 ## "Resolve won't launch" -- exits 0, no window, no log lines
 

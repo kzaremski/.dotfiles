@@ -72,6 +72,41 @@ into. Track the file, not the directory.
 - **`.desktop` Exec= is not shell-expanded** -- `~` and `$HOME` are literal and
   there is no `%h`. Use a bare command name on PATH.
 
+## TRAP: the package lists go stale silently, and nothing warns you
+
+`packages/repo.txt` and `packages/aur.txt` are the rebuild manifest -- the
+answer to "if this machine died, could I rebuild it from this repo plus an
+Omarchy ISO?". They are written by `dotfiles-packages --save`, which is a manual
+step. Nothing runs it on install, nothing checks it, and no part of `omarchy
+update` touches it. So the lists quietly drift from reality from the day you
+stop running it.
+
+Measured 2026-11-23:
+
+    last packages/ commit   f5658e5, 2026-09-29
+    pacman -Qqe             292 explicitly installed
+    repo.txt + aur.txt      249 tracked
+    untracked               48
+
+Two months of installs missing, including whole toolchains: whisper-cpp, ggml,
+blender, freecad, kicad, gparted, krusader, skanpage, netscanner, uxplay,
+thunderbird, telegram-desktop, wine, rustup, qemu-user-static, virtio-win,
+7zip, chafa, httrack, perl-image-exiftool, gst-plugin-va.
+
+Check it in one line, any time:
+
+    comm -23 <(pacman -Qqe | sort) \
+             <(cat packages/*.txt | grep -vE '^\s*#|^\s*$' | sort -u) | wc -l
+
+Related capture traps, both seen in practice:
+- A package installed from the AUR can land in `repo.txt` instead of `aur.txt`
+  if it has since been adopted into a repo. The lists are split by *where it
+  resolves now*, not where it came from.
+- Packages installed as dependencies are not explicit and will not appear, which
+  is correct -- but it means a tool you rely on can be absent from the manifest
+  because something else pulled it in.
+
 ## Related
 
-[[local-llm-comrade-setup]] for the ollama unit's contents.
+[llm.md](llm.md) for the ollama unit's contents.
+[transcription.md](transcription.md) for the speech-to-text toolchain.

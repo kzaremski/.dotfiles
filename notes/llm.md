@@ -2,6 +2,16 @@
 
 ollama + Vulkan on the Radeon 890M (gfx1150). Captured 2026-09-23.
 
+**2026-11-23: the `comrade` front-end was removed and the `qwen3:14b` weights
+deleted (`ollama rm`, 8.7 GB).** ollama itself stays installed and still runs as
+a *user* service -- `systemctl --user is-active ollama`, NOT the system unit,
+which reads `disabled`/`inactive` and will mislead you. It is kept because Zed
+uses it as an AI provider (`.config/zed/settings.json`) and Omarchy's agents
+panel calls `omarchy-agent-usage-ollama` -- though that one reports Ollama
+**Cloud** account usage and needs no local model. Everything below about iGPU
+settings, the memory split and prompt-size latency still applies to any model
+pulled in future.
+
 ## Two settings without which it is broken or crippled
 
     Environment="OLLAMA_IGPU_ENABLE=1"      # or it runs CPU-only, silently
@@ -57,11 +67,6 @@ them. Keep each file topic-scoped and small, because they load wholesale.
 
 ## Tools
 
-    comrade "question"          no tools, context profiles, seconds
-    comrade -c hypr "..."       force a profile;  -c none for bare
-    comrade -l                  list profiles
-    comrade-do "task"           agent loop: read_file, list_dir, search
-    comrade-do --allow-exec     shell tool, off by default, confirms each command
-
-Both live in ~/.local/bin, profiles in ~/.config/comrade/contexts/.
-A local 14B reading a KB entry answers well; it will not do novel diagnosis.
+`comrade` and `comrade-do` were removed 2026-11-23; see the retirement note at
+the top. The notes they used as context profiles now live in `~/.config/notes/`
+(= `~/.dotfiles/notes/`) and are plain documentation with no reader attached.

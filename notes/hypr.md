@@ -104,12 +104,60 @@ That is worse than cosmetic: `bindings/tiling.lua` only generates SUPER+1..0, so
 anything above 10 has **no keybinding, no bar entry and nothing to scroll to** --
 a window opened there is invisible and unreachable.
 
-Fix: gate the pinning block on the dock's EDID (`VE248`), the same way the panel
-rule is gated on `YHB03P24`. Undocked the block is skipped, 1-10 stay unclaimed,
-and the panel boots onto 1 like a normal single-monitor setup.
+First fix (superseded): gate the pinning block on the dock's EDID (`VE248`), the
+same way the panel rule is gated on `YHB03P24`, so that undocked the block is
+skipped and 1-10 stay unclaimed.
 
-Limitation: evaluated at config load, so docking mid-session needs a
-`hyprctl reload` before pinning applies.
+**Removed outright on 2026-11-07.** Omarchy 4.5.0 ships this feature natively
+and keys it on serial, which is what the hand-rolled version was reaching for.
+`monitors.lua` now carries monitor geometry only, no workspace rules. See below.
+
+## Per-monitor workspaces (Omarchy 4.5.0+)
+
+`default/hypr/monitor-workspaces.lua`, new in `omarchy-settings 4.5.0-3`
+(2026-11-04), gives every monitor its own workspaces 1-10, the way Niri gives
+every output its own. Hyprland still numbers workspaces globally, so each
+monitor owns a **block of ten**:
+
+    SLOTS = 10
+    workspace_id(monitor, slot) = block_of(monitor) * SLOTS + slot
+    block_of_id(id)             = (id - 1) // SLOTS
+
+Block 0 is 1-10, block 1 is 11-20, block 2 is 21-30. SUPER+3 goes to slot 3 of
+the **focused monitor's** block, and the bar relabels every block as 1-10.
+
+That is why `hyprctl` and the bar disagree, and it is not a bug: asking to move
+a window to "workspace 1" on the monitor holding block 2 puts it on **21**.
+Both numbers describe the same workspace.
+
+Blocks are assigned by make/model/serial, never by connector or Hyprland
+monitor id -- a dock renames its connectors between plugs, and Hyprland hands a
+free id to whichever display turns up next. The assignment is persisted, one
+line per monitor ever seen, tab-separated as block/connector/identity:
+
+    ~/.local/state/omarchy/monitor-workspaces
+    ~/.local/state/omarchy/monitor-workspaces-merged   # origin of guest workspaces
+
+The bar reads the same file to learn which block is its own.
+
+**Consequence worth knowing:** the built-in panel sorts first and claims block 0
+permanently once recorded, whether or not it is attached. On this machine the
+two dock monitors therefore sit at 11-20 and 21-30 and can never be 1-10 while
+the panel's line exists. To renumber, delete the panel's line while docked --
+`free_block()` takes the lowest free block -- and the panel takes the next one
+when it returns. UNTESTED.
+
+There is no opt-out. `default/hypr/omarchy.lua:8` requires the module
+unconditionally, and `default/hypr/bindings/tiling.lua` binds SUPER+1..0 to
+`o.workspaces.focus(n)` and `o.workspaces.move_window(n)`. Restoring flat global
+numbering would mean rebinding 1-10 in `bindings.lua` to dispatch ids directly,
+which would then fight `reconcile()` on every monitor change. UNTESTED.
+
+`M.reconcile()` runs on `hyprland.start`, `config.reloaded`, `monitor.added`
+and `monitor.removed`. It re-homes each workspace onto the monitor whose block
+owns it; a workspace whose monitor is unplugged joins the host monitor's block
+after that monitor's own, and remembers its origin so it returns under its old
+number when its monitor comes back. With all ten slots taken it stays a guest.
 
 ## Hard-won gotchas on this machine (Hyprland 0.56.2)
 

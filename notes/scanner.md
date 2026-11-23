@@ -23,6 +23,29 @@ Build deps are awkward: `qt5-singlecoreapplication` has no AUR repo of its own
 -- it is a split output of pkgbase `qt5-singleapplication`, so clone THAT.
 Cloning the subpackage name gives an empty repository.
 
+## The discriminator: enumerates fine, fails to open = firmware not loaded
+
+This is the diagnostic that turns an opaque I/O error into a known cause. If a
+scan fails like this:
+
+    scanimage: open of device epsonscan2:Perfection V39II:esci2:usb:ES0283:319
+    failed: Error during device I/O
+
+while `scanimage -L` *still lists the device correctly*, the firmware has not
+been uploaded. The scanner's USB descriptor works without firmware, so
+enumeration succeeds and only the scan engine is dead. Do not go hunting
+permissions or SANE backends first -- check firmware.
+
+The blob is `esfw0282.bin`, pushed by the udev rule on CONNECT, which is why the
+replug below matters. Install the driver *before* connecting the scanner, or
+replug afterwards.
+
+Two follow-on notes:
+- `ES0283` and `ES013F` in the device string are a red herring. They are model
+  identifiers in the esci2 URI, not error codes, and chasing them wastes time.
+- An aborted scan leaves the scanner mid-transaction. Give it a few seconds
+  before retrying or the next attempt fails for an unrelated reason.
+
 ## THE TRAP: replug after installing
 
 The firmware is uploaded by a udev rule when the device CONNECTS:
