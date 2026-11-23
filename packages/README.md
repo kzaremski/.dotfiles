@@ -17,7 +17,7 @@ automatically; sign in at blackmagicdesign.com and drop it in the build dir.
 After installing, run `pkexec resolve-perms "$USER"` — the package ships
 `.license`, `Extras`, `LUT` and `Fusion/LUTs` as root:root, and an unwritable
 `.license` makes activation fail with "Cannot validate license key".
-See `.config/comrade/contexts/resolve.md`.
+See `.config/notes/resolve.md`.
 
 **libfprint-ft9201** — the proprietary driver for the GPD Pocket 4's FocalTech
 reader (2808:0752). Stock `libfprint` has no driver for it. This package must

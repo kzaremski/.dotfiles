@@ -56,7 +56,7 @@ back already enabled.
 | SSH / GPG keys | Restore from your own secure backup. Never in this repo. |
 
 See `packages/README.md` for the AUR packages that need a human, and
-`.config/comrade/contexts/` for the accumulated notes on why things are the way
+`notes/` for the accumulated notes on why things are the way
 they are.
 
 ### System files

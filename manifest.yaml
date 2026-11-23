@@ -37,7 +37,8 @@ dotfiles:
   # ---- Omarchy (Hyprland / Wayland) ----------------------------------------
   # Hyprland user config. Loaded after Omarchy's packaged defaults, so these
   # files hold overrides only. monitors.lua carries this machine's panel EDID
-  # gate, the dock monitors' serials, and the workspace pinning.
+  # gate and the dock monitors' serials. Workspace-to-monitor assignment is
+  # Omarchy's own since 4.5.0 -- see notes/hypr.md.
   - source: .config/hypr
     dest: .config/hypr
     description: Hyprland config (monitors, input, bindings, looknfeel)
@@ -129,7 +130,7 @@ dotfiles:
     labels: [fonts, omarchy, current]
 
   # Affinity v3 under native Wine in its own prefix (~/.affinity), using a
-  # user-local Wine build with the patched d2d1.dll. See comrade/contexts/affinity.md.
+  # user-local Wine build with the patched d2d1.dll. See notes/affinity.md.
   - source: .local/bin/affinity
     dest: .local/bin/affinity
     description: Launch Affinity v3 on the patched user-local Wine build
@@ -193,19 +194,26 @@ dotfiles:
     labels: [system, recovery, omarchy, current]
     system: true
 
-  - source: .local/bin/comrade
-    dest: .local/bin/comrade
-    description: Offline assistant - local model + context profiles, no tools
-    labels: [tools, omarchy, current]
+  # Resolve Studio reads its license SysId from an interface MAC, so a launch
+  # with nothing associated yet starts unactivated. See notes/resolve.md.
+  - source: etc/systemd/system/resolve-sysid-link.service
+    dest: /etc/systemd/system/resolve-sysid-link.service
+    description: Dummy link holding the Wi-Fi MAC so Resolve keeps its license offline
+    labels: [system, apps, omarchy, current]
+    system: true
 
-  - source: .local/bin/comrade-do
-    dest: .local/bin/comrade-do
-    description: Minimal local agent loop - read/list/search, opt-in shell
-    labels: [tools, omarchy, current]
+  - source: etc/NetworkManager/conf.d/99-resolve-sysid-link.conf
+    dest: /etc/NetworkManager/conf.d/99-resolve-sysid-link.conf
+    description: Keep NetworkManager's hands off the Resolve SysId dummy link
+    labels: [system, apps, omarchy, current]
+    system: true
 
-  - source: .config/comrade
-    dest: .config/comrade
-    description: comrade context profiles (machine, Omarchy Hyprland Lua API)
+  # Per-topic technical notes. Published with the repo, so they carry no
+  # identifying data -- MACs, serials, SSIDs and IPs are described as runtime
+  # derivations, never as values. See notes/dotfiles.md.
+  - source: notes
+    dest: .config/notes
+    description: Technical notes per topic - Omarchy/Hyprland, displays, Resolve, Affinity, hardware
     labels: [tools, omarchy, current]
 
   - source: .local/bin/resolve-fix-audio

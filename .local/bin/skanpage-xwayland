@@ -18,7 +18,7 @@
 # and relaunch. That is inherent to XWayland.
 #
 # Same approach as ~/.local/bin/keepassxc-scaled; see
-# ~/.config/comrade/contexts/scanner.md for the Epson V39 II driver notes.
+# ~/.config/notes/scanner.md for the Epson V39 II driver notes.
 scale=$(hyprctl monitors -j 2>/dev/null | python3 -c '
 import json,sys
 try:

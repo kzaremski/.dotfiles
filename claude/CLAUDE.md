@@ -49,4 +49,4 @@ length or re-litigate it.
 Arch + Omarchy + Hyprland on a GPD Pocket 4. Hyprland is configured in
 **Lua**, not hyprland.conf, and `hyprctl keyword` does not work. Config lives
 in ~/.dotfiles and is symlinked out; system files under root/ are copied, not
-symlinked. Longer notes per topic are in ~/.config/comrade/contexts/.
+symlinked. Longer notes per topic are in ~/.config/notes/ (= ~/.dotfiles/notes/, PUBLIC).
