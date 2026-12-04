@@ -1,0 +1,16 @@
+[Unit]
+Description=GPD Pocket 4 fan and TDP profile daemon
+Documentation=https://docs.kernel.org/hwmon/gpd-fan.html
+After=power-profiles-daemon.service dbus.service
+Wants=power-profiles-daemon.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/gpd-fanprofile
+Restart=on-failure
+RestartSec=5s
+# Return the fan to the embedded controller even on a hard stop.
+ExecStopPost=/bin/bash -c 'for d in /sys/class/hwmon/hwmon*; do [ "$(cat $d/name 2>/dev/null)" = gpdfan ] && echo 2 > $d/pwm1_enable; done; true'
+
+[Install]
+WantedBy=multi-user.target

@@ -182,6 +182,28 @@ dotfiles:
     labels: [system, security, omarchy, current]
     system: true
 
+  # Quiet fan on power-saver. The EC's own silent mode floors the fan at
+  # ~1950 rpm; manual pwm via the in-tree gpd_fan driver reaches 0. The
+  # frequency cap exists to keep the die cool enough to stay there, not to
+  # save power. See notes/thermals.md for the measured curves.
+  - source: usr/local/bin/gpd-fanprofile
+    dest: /usr/local/bin/gpd-fanprofile
+    description: Tie fan duty and CPU freq cap to the active power profile (quiet power-saver)
+    labels: [system, power, omarchy, current]
+    system: true
+
+  - source: etc/gpd-fanprofile.conf
+    dest: /etc/gpd-fanprofile.conf
+    description: Fan curve, freq cap and panic threshold for gpd-fanprofile
+    labels: [system, power, omarchy, current]
+    system: true
+
+  - source: etc/systemd/system/gpd-fanprofile.service
+    dest: /etc/systemd/system/gpd-fanprofile.service
+    description: Run gpd-fanprofile, returning the fan to the EC on stop
+    labels: [system, power, omarchy, current]
+    system: true
+
   - source: etc/ssh/sshd_config.d/99-tailnet.conf
     dest: /etc/ssh/sshd_config.d/99-tailnet.conf
     description: SSH for recovery - keys only, reachable on the tailnet via ufw

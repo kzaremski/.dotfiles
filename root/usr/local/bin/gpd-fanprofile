@@ -1,0 +1,145 @@
+#!/bin/bash
+# gpd-fanprofile -- ties fan duty + CPU freq cap to the active power profile
+# on a GPD Pocket 4 (Ryzen AI 9 HX 370, gpd_fan hwmon driver).
+#
+# The managed profile (default power-saver) takes manual fan control and caps
+# CPU frequency. Every other profile hands the fan back to the embedded
+# controller, which resumes whatever mode the Fn+= key selected.
+#
+# Fails safe: any error, signal or temperature panic returns control to the EC.
+
+set -u
+CONF=${GPD_FANPROFILE_CONF:-/etc/gpd-fanprofile.conf}
+
+MANAGED_PROFILE=power-saver
+FREQ_CAP=1600000
+CURVE="0:0 52:20 58:30 64:45 70:60 76:90 80:120"
+PANIC_TEMP=84
+HYST=4
+CURVE_HYST=3
+INTERVAL=3
+[ -r "$CONF" ] && . "$CONF"
+
+log() { printf '%s\n' "$*"; }
+die() { log "FATAL: $*"; exit 1; }
+
+# --- locate hwmon devices by name; indices are not stable across boots ------
+find_hwmon() {
+  local want=$1 d
+  for d in /sys/class/hwmon/hwmon*; do
+    [ "$(cat "$d/name" 2>/dev/null)" = "$want" ] && { echo "$d"; return 0; }
+  done
+  return 1
+}
+FAN=$(find_hwmon gpdfan) || die "gpdfan hwmon not found (is gpd_fan loaded?)"
+CPU=$(find_hwmon k10temp) || die "k10temp hwmon not found"
+TEMP_INPUT=$(ls "$CPU"/temp*_input 2>/dev/null | head -1)
+[ -n "$TEMP_INPUT" ] || die "no temp input under $CPU"
+log "fan=$FAN cpu_temp=$TEMP_INPUT managed=$MANAGED_PROFILE cap=${FREQ_CAP}kHz"
+
+HW_MAX=$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq)
+
+# --- primitives -------------------------------------------------------------
+ec_auto()  { { echo 2 > "$FAN/pwm1_enable"; } 2>/dev/null; }
+set_pwm()  {
+  [ "$(cat "$FAN/pwm1_enable" 2>/dev/null)" = 1 ] || { echo 1 > "$FAN/pwm1_enable"; } 2>/dev/null
+  { echo "$1" > "$FAN/pwm1"; } 2>/dev/null
+}
+set_maxfreq() {
+  local p
+  for p in /sys/devices/system/cpu/cpufreq/policy*; do
+    { echo "$1" > "$p/scaling_max_freq"; } 2>/dev/null
+  done
+}
+cpu_temp() { awk '{printf "%d", $1/1000}' "$TEMP_INPUT" 2>/dev/null || echo 0; }
+active_profile() {
+  busctl get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles \
+    net.hadess.PowerProfiles ActiveProfile 2>/dev/null |
+    sed -n 's/^s "\(.*\)"$/\1/p'
+}
+
+# --- curve, as parallel threshold/pwm arrays --------------------------------
+C_TEMP=(); C_PWM=()
+for pair in $CURVE; do C_TEMP+=("${pair%%:*}"); C_PWM+=("${pair##*:}"); done
+NSTEP=${#C_TEMP[@]}
+[ "$NSTEP" -gt 0 ] || die "CURVE is empty"
+
+# Index of the highest step whose threshold is <= temp.
+target_step() {
+  local temp=$1 i pick=0
+  for ((i=0; i<NSTEP; i++)); do
+    [ "$temp" -ge "${C_TEMP[i]}" ] && pick=$i
+  done
+  echo "$pick"
+}
+
+# Step up at once; step down only after temp falls CURVE_HYST below the
+# threshold that put us on the current step. Without this the fan flaps
+# audibly between two speeds whenever load parks the die on a boundary.
+# NB: sets the globals cur_step and WANT_PWM. It must NOT be called via
+# command substitution -- that runs in a subshell and the cur_step update
+# would be discarded, which silently defeats the hysteresis entirely.
+cur_step=0
+WANT_PWM=0
+next_step() {
+  local temp=$1 want
+  want=$(target_step "$temp")
+  if [ "$want" -gt "$cur_step" ]; then
+    cur_step=$want
+  elif [ "$want" -lt "$cur_step" ]; then
+    if [ "$temp" -lt $(( ${C_TEMP[cur_step]} - CURVE_HYST )) ]; then
+      cur_step=$want
+    fi
+  fi
+  WANT_PWM=${C_PWM[cur_step]}
+}
+
+cleanup() { ec_auto; set_maxfreq "$HW_MAX"; log "released: EC fan control, freq cap cleared"; }
+trap cleanup EXIT INT TERM
+
+# --- main loop --------------------------------------------------------------
+state=init      # init | managed | released | panic
+last_pwm=-1
+while :; do
+  prof=$(active_profile)
+  temp=$(cpu_temp)
+
+  if [ "$prof" != "$MANAGED_PROFILE" ]; then
+    if [ "$state" != released ]; then
+      ec_auto; set_maxfreq "$HW_MAX"
+      log "profile=$prof -> EC control, cap cleared"
+      state=released; last_pwm=-1; cur_step=0
+    fi
+    sleep "$INTERVAL"; continue
+  fi
+
+  # we are in the managed profile
+  if [ "$state" != managed ] && [ "$state" != panic ]; then
+    set_maxfreq "$FREQ_CAP"
+    log "profile=$prof -> managed, cap=${FREQ_CAP}kHz"
+    state=managed
+  fi
+
+  # thermal panic: give the EC full authority until well clear
+  if [ "$state" = panic ]; then
+    if [ "$temp" -lt $((PANIC_TEMP - HYST)) ]; then
+      log "temp ${temp}C clear of panic, resuming curve"
+      state=managed; last_pwm=-1; cur_step=0
+    else
+      sleep "$INTERVAL"; continue
+    fi
+  elif [ "$temp" -ge "$PANIC_TEMP" ]; then
+    log "PANIC: ${temp}C >= ${PANIC_TEMP}C, handing fan to EC"
+    ec_auto; state=panic; last_pwm=-1
+    sleep "$INTERVAL"; continue
+  fi
+
+  next_step "$temp"
+  want=$WANT_PWM
+  if [ "$want" != "$last_pwm" ]; then
+    set_pwm "$want"
+    log "temp=${temp}C pwm=${want} rpm=$(cat "$FAN/fan1_input" 2>/dev/null)"
+    last_pwm=$want
+  fi
+  sleep "$INTERVAL"
+done
