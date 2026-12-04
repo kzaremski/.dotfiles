@@ -78,6 +78,16 @@ Every 10 min, `Persistent=true` so a suspend or powered-off stretch still
 gets a sample on each side and the discharge across the gap is accounted
 for once.
 
+**The log is never pruned, on purpose.** Old samples are the whole point: a
+two-year-old capacity reading is what makes the trend real, and UPower's
+~6.5-day window is exactly the limitation this exists to escape. Do not add
+age-based rotation. The cost is trivial -- 100 bytes a sample measured, so
+~440 KB a month, ~5.3 MB a year -- and it is plain TSV, which compresses to
+roughly a tenth. Do not downsample the long 100%-parked plateaus either:
+their length is the calendar-aging signal. If the file ever genuinely needs
+bounding, fold samples older than a year into one daily min/max/mean row
+(~1,100 rows a year) rather than deleting any span.
+
 ### Reading the cycle estimate correctly
 
 Cycles are **integrated, not measured**: sum every drop in `energy_now`,
