@@ -140,7 +140,7 @@ Config in `/etc/gpd-fanprofile.conf`; restart the unit after editing (no
 config reload). Fails safe: `ExecStopPost`, an EXIT/INT/TERM trap and a
 temperature panic all hand the fan back to the EC.
 
-Two implementation traps, both hit while building it:
+Three implementation traps, all hit while building it:
 
 - `echo x > /sys/...` **cannot** be silenced with `2>/dev/null` -- the failure
   comes from the shell performing the redirection, not from echo. Wrap it:
@@ -149,6 +149,16 @@ Two implementation traps, both hit while building it:
   runs in a subshell, so the assignment is discarded and the hysteresis
   silently does nothing. Measured effect: the fan flapped 1050<->1771 rpm
   every 3 s at the 78 C boundary. The function sets a global instead.
+- A `trap cleanup TERM` whose handler does not `exit` does **not** stop the
+  daemon. Bash runs the handler once the foreground `sleep` returns and then
+  *resumes the while loop*, so systemd waits out `TimeoutStopSec` (90 s) and
+  SIGKILLs it: `State 'stop-sigterm' timed out. Killing.` Worse, the resumed
+  loop retakes manual PWM after cleanup already released it, so the kill
+  leaves the fan latched in mode 1 with nothing supervising it -- only
+  `ExecStopPost` saved it. INT/TERM must exit explicitly, and `cleanup` must
+  then be idempotent because the EXIT trap fires it a second time on the way
+  out. Verified: SIGTERM now exits in ~2 s with one release, down from 90 s
+  and a SIGKILL.
 
 Without curve hysteresis the fan audibly cycles whenever sustained load parks
 the die on a step boundary, which is more irritating than a constant speed.

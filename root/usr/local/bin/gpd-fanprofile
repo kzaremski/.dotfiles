@@ -94,8 +94,24 @@ next_step() {
   WANT_PWM=${C_PWM[cur_step]}
 }
 
-cleanup() { ec_auto; set_maxfreq "$HW_MAX"; log "released: EC fan control, freq cap cleared"; }
-trap cleanup EXIT INT TERM
+# A TERM/INT trap handler that does not exit is not enough: bash runs the
+# handler when the foreground `sleep` returns and then RESUMES the while loop,
+# so the daemon never dies. systemd then waits out TimeoutStopSec (90 s) and
+# SIGKILLs it -- and because the resumed loop retakes manual PWM control after
+# cleanup already released it, the kill leaves the fan latched in mode 1 with
+# no supervisor. (Observed: "State 'stop-sigterm' timed out. Killing.")
+# So INT/TERM must exit explicitly, and cleanup must be idempotent because the
+# EXIT trap then fires it a second time on the way out.
+cleaned=
+cleanup() {
+  [ -n "$cleaned" ] && return 0
+  cleaned=1
+  ec_auto
+  set_maxfreq "$HW_MAX"
+  log "released: EC fan control, freq cap cleared"
+}
+trap cleanup EXIT
+trap 'cleanup; exit 0' INT TERM
 
 # --- main loop --------------------------------------------------------------
 state=init      # init | managed | released | panic
