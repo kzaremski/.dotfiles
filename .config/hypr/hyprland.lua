@@ -84,3 +84,29 @@ o.window(
   "org\\.omarchy\\.fzf-open",
   { float = true, center = true, size = { "(monitor_w*4/5)", "(monitor_h*4/5)" } }
 )
+
+-- ---------------------------------------------------------------------------
+-- ---------------------------------------------------------------------------
+-- Steam: tile the client instead of floating it.
+--
+-- Omarchy's apps/steam.lua floats everything matching the unanchored class
+-- regex "steam", then centers the main window at a fixed 1100x700. Our files
+-- load after the defaults and the last matching rule wins, so a later
+-- `tile = true` is enough -- nothing in /usr/share/omarchy needs touching.
+--
+-- Anchored to "^steam$" DELIBERATELY. The stock rule's bare "steam" also
+-- matches steam_app_<id>, the class Proton gives game windows, and those
+-- should keep floating: a game that opens windowed and gets tiled fights the
+-- layout, and anything run under gamescope comes up as class "gamescope"
+-- anyway. This changes the client window only.
+--
+-- `center` and `size` from the stock rule go inert on a tiled window, so they
+-- are left in place rather than overridden.
+--
+-- SIDE EFFECT, recorded so it is not a surprise later: helpers.lua registers
+-- every class a `float = true` rule names in o.floating_apps, and
+-- workspace-modes.lua turns that list into a `negative:` exclusion from the
+-- auto-float rule it applies on floating workspaces. Steam is on the list by
+-- way of the stock rule, and `tile = true` does not take it off, so Steam now
+-- tiles on a floating workspace too. SUPER + V still floats it by hand.
+o.window("^steam$", { tile = true })
