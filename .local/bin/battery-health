@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""battery-health -- longitudinal battery health and estimated cycle count.
+
+Complements battery-report, which summarises recent *usage* from UPower's own
+history. UPower never stores energy_full (the health figure) and retains only
+about a week, so degradation over time cannot be derived from it. This reads
+the persistent log written by battery-track instead.
+
+Cycle count is ESTIMATED. This firmware (GFL NB0373-465272) reports
+cycle_count as a literal 0 and UPower reports charge-cycles: N/A, so the
+value never reaches the OS. Equivalent full cycles are integrated from
+observed discharge instead: sum every drop in energy_now, divide by design
+capacity. That is a LOWER BOUND -- a discharge and recharge that both fall
+between two samples nets out and is not counted -- and it only covers the
+logged period, not the battery's life before logging started.
+
+  battery-health              summary
+  battery-health --seed       backfill from UPower's ~1 week of history, once
+  battery-health --raw        the log, tab separated
+"""
+import argparse, ast, bisect, datetime, os, subprocess, sys
+
+LOG = os.path.join(os.environ.get("XDG_DATA_HOME",
+                   os.path.expanduser("~/.local/share")),
+                   "battery-history", "samples.tsv")
+LOG = os.environ.get("BATTERY_TRACK_DIR", "") and \
+      os.path.join(os.environ["BATTERY_TRACK_DIR"], "samples.tsv") or LOG
+DEV = "/org/freedesktop/UPower/devices/battery_BATT"
+
+
+def read_log(path):
+    if not os.path.exists(path):
+        sys.exit(f"battery-health: no log at {path}\n"
+                 f"  start it with:  systemctl --user enable --now battery-track.timer")
+    rows, hdr = [], None
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            p = line.split("\t")
+            if hdr is None:
+                hdr = p
+                continue
+            d = dict(zip(hdr, p))
+            try:
+                d["epoch"] = int(d["epoch"])
+            except (ValueError, KeyError):
+                continue
+            for k in ("energy_now_uwh", "energy_full_uwh",
+                      "energy_full_design_uwh", "power_now_uw", "voltage_now_uv"):
+                try:
+                    d[k] = int(d.get(k) or 0)
+                except ValueError:
+                    d[k] = 0
+            rows.append(d)
+    rows.sort(key=lambda r: r["epoch"])
+    return rows
+
+
+def fit(xs, ys):
+    """Least-squares slope and intercept; None if degenerate."""
+    n = len(xs)
+    if n < 2:
+        return None
+    mx, my = sum(xs) / n, sum(ys) / n
+    den = sum((x - mx) ** 2 for x in xs)
+    if den == 0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den
+    return slope, my - slope * mx
+
+
+def upower_charge_history(seconds=8 * 86400):
+    out = subprocess.run(
+        ["gdbus", "call", "--system", "--dest", "org.freedesktop.UPower",
+         "--object-path", DEV, "--method",
+         "org.freedesktop.UPower.Device.GetHistory",
+         "charge", str(seconds), "20000"],
+        capture_output=True, text=True, timeout=30).stdout.strip()
+    for t in ("uint32 ", "int32 ", "double "):
+        out = out.replace(t, "")
+    try:
+        rows = ast.literal_eval(out[out.index("["):out.rindex("]") + 1])
+    except Exception:
+        return []
+    STATE = {1: "Charging", 2: "Discharging", 4: "Full"}
+    return sorted((int(t), float(v), STATE.get(int(s), "Unknown")) for t, v, s in rows)
+
+
+def seed(path):
+    """Backfill derived samples from UPower's charge history.
+
+    UPower stores charge as a PERCENTAGE, so energy is reconstructed as
+    pct/100 * energy_full_as_it_is_now. Health drift over one week is far
+    smaller than the sampling error, but these rows are marked src=upower so
+    they are never mistaken for direct readings.
+    """
+    hist = upower_charge_history()
+    if not hist:
+        sys.exit("battery-health: UPower returned no charge history to seed from")
+    base = None
+    for d in sorted(__import__("glob").glob("/sys/class/power_supply/BAT*")):
+        try:
+            full = int(open(os.path.join(d, "energy_full")).read())
+            design = int(open(os.path.join(d, "energy_full_design")).read())
+            base = (full, design)
+            break
+        except OSError:
+            continue
+    if not base:
+        sys.exit("battery-health: cannot read energy_full to scale the seed")
+    full, design = base
+
+    existing = set()
+    rows = []
+    if os.path.exists(path):
+        rows = read_log(path)
+        existing = {r["epoch"] for r in rows}
+    cols = ("epoch\tiso\tsrc\tstatus\tcapacity_pct\tenergy_now_uwh\t"
+            "energy_full_uwh\tenergy_full_design_uwh\tvoltage_now_uv\t"
+            "power_now_uw\tcycle_count")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    added = 0
+    new = []
+    for t, pct, st in hist:
+        if t in existing:
+            continue
+        new.append("\t".join([
+            str(t), datetime.datetime.fromtimestamp(t).isoformat(), "upower",
+            st, f"{pct:.0f}", str(int(pct / 100.0 * full)), str(full),
+            str(design), "", "", ""]))
+        added += 1
+    if not added:
+        print("battery-health: nothing new to seed")
+        return
+    # Rewrite sorted so later analysis sees one ordered series.
+    all_lines = []
+    if rows:
+        hdrline = open(path).readline().rstrip("\n")
+        with open(path) as f:
+            next(f)
+            all_lines = [l.rstrip("\n") for l in f if l.strip()]
+    else:
+        hdrline = cols
+    all_lines += new
+    all_lines.sort(key=lambda l: int(l.split("\t")[0]))
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        f.write(hdrline + "\n")
+        f.write("\n".join(all_lines) + "\n")
+    os.replace(tmp, path)
+    print(f"battery-health: seeded {added} samples from UPower "
+          f"({datetime.datetime.fromtimestamp(hist[0][0]):%Y-%m-%d} onward)")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="battery-health")
+    ap.add_argument("--seed", action="store_true",
+                    help="backfill from UPower's ~1 week history")
+    ap.add_argument("--raw", action="store_true")
+    ap.add_argument("--log", default=LOG)
+    a = ap.parse_args()
+
+    if a.seed:
+        seed(a.log)
+        return
+
+    rows = read_log(a.log)
+    if a.raw:
+        for r in rows:
+            print("\t".join(str(r.get(k, "")) for k in
+                  ("epoch", "iso", "src", "status", "capacity_pct",
+                   "energy_now_uwh", "energy_full_uwh")))
+        return
+    if not rows:
+        sys.exit("battery-health: log is empty")
+
+    first, last = rows[0], rows[-1]
+    span_d = (last["epoch"] - first["epoch"]) / 86400
+    design = last["energy_full_design_uwh"] or 1
+    direct = [r for r in rows if r.get("src") == "sysfs"]
+
+    print(f"  log      {len(rows)} samples over {span_d:.1f} d "
+          f"({len(direct)} direct, {len(rows)-len(direct)} seeded)")
+    print(f"           {datetime.datetime.fromtimestamp(first['epoch']):%Y-%m-%d %H:%M}"
+          f"  ->  {datetime.datetime.fromtimestamp(last['epoch']):%Y-%m-%d %H:%M}")
+
+    # ---- health ----------------------------------------------------------
+    h_now = 100.0 * last["energy_full_uwh"] / design
+    print(f"\n  health   {h_now:.2f}%   "
+          f"({last['energy_full_uwh']/1e6:.3f} of {design/1e6:.3f} Wh)")
+    print(f"           {(design-last['energy_full_uwh'])/1e6:.3f} Wh lost to wear")
+
+    hs = [(r["epoch"], 100.0 * r["energy_full_uwh"] / design)
+          for r in rows if r["energy_full_uwh"]]
+    distinct = sorted({round(v, 4) for _, v in hs})
+    if len(distinct) < 2:
+        print(f"\n  trend    not yet measurable -- energy_full has reported a single\n"
+              f"           value ({distinct[0]:.2f}%) for the whole log. It moves in\n"
+              f"           coarse steps, so expect weeks before a slope appears.")
+    else:
+        f_ = fit([e for e, _ in hs], [v for _, v in hs])
+        if f_ and span_d >= 14:
+            slope, _ = f_
+            per_month = slope * 86400 * 30
+            print(f"\n  trend    {per_month:+.3f} %/month over {span_d:.0f} d")
+            if per_month < -0.001:
+                to80 = (h_now - 80.0) / (-per_month)
+                print(f"           at this rate 80% health in {to80/12:.1f} years")
+        else:
+            print(f"\n  trend    {distinct[0]:.2f}% -> {distinct[-1]:.2f}% seen, but "
+                  f"{span_d:.0f} d is too short\n           for a rate; needs 14 d+")
+
+    # ---- cycles ----------------------------------------------------------
+    disch = 0
+    gaps = 0
+    for p, q in zip(rows, rows[1:]):
+        if not (p["energy_now_uwh"] and q["energy_now_uwh"]):
+            continue
+        if q["epoch"] - p["epoch"] > 6 * 3600:
+            gaps += 1
+        d = p["energy_now_uwh"] - q["energy_now_uwh"]
+        if d > 0:
+            disch += d
+    efc = disch / design
+    print(f"\n  cycles   firmware reports: not reported (cycle_count=0, "
+          f"upower charge-cycles=N/A)")
+    print(f"           estimated {efc:.2f} equivalent full cycles "
+          f"from {disch/1e6:.1f} Wh discharged")
+    print(f"           LOWER BOUND, and only over the {span_d:.1f} d logged "
+          f"-- not battery lifetime")
+    if gaps:
+        print(f"           {gaps} gap(s) over 6 h (suspend/poweroff); "
+              f"net drop across a gap is counted once")
+    if span_d >= 7:
+        print(f"           rate: {efc/span_d*30:.1f} cycles/month")
+
+    # ---- current ---------------------------------------------------------
+    print(f"\n  now      {last.get('capacity_pct','?')}%  {last.get('status','?')}"
+          f"   {last['power_now_uw']/1e6:.2f} W"
+          f"   {last['voltage_now_uv']/1e6:.3f} V")
+
+
+if __name__ == "__main__":
+    main()

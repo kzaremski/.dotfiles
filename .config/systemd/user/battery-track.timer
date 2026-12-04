@@ -1,0 +1,14 @@
+[Unit]
+Description=Sample battery health every 10 minutes
+Documentation=man:systemd.timer(5)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+# Catch up after suspend or a powered-off stretch, so the series has a sample
+# either side of the gap and the discharge across it is still accounted for.
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

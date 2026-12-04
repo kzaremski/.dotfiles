@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample battery health for long-term tracking
+Documentation=man:systemd.timer(5)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/battery-track
+# Reads world-readable sysfs and appends to $XDG_DATA_HOME; no privileges.
+Nice=19
+IOSchedulingClass=idle

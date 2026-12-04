@@ -154,20 +154,15 @@ Without curve hysteresis the fan audibly cycles whenever sustained load parks
 the die on a step boundary, which is more irritating than a constant speed.
 `CURVE_HYST` degrees must pass before it steps back down.
 
-## Battery health and cycles
+## Battery
 
-**Health is readable; cycle count is not.**
-
-    energy_full / energy_full_design  ->  40.433 / 44.984 Wh = 89.9%
-    upower -i ...                     ->  capacity: 89.8831%
-    cycle_count                       ->  0        (firmware never populates it)
-    upower charge-cycles              ->  N/A
-
-The cycle field is empty at the ACPI level, so no Linux-side tool can recover
-it -- the data never reaches the OS. Design capacity 44.984 Wh; idle draw
-~8.4 W at the time of measurement.
+Heat is half of calendar aging, so the two topics are linked: the pack has
+lost ~10% of design capacity in ten weeks on roughly 7 equivalent cycles,
+which is not cycling wear. Full write-up, tooling and the measured figures
+are in [battery.md](battery.md).
 
 ## Related
 
 [machine.md](machine.md) -- hardware baseline.
+[battery.md](battery.md) -- health, wear and cycle tracking.
 [storage.md](storage.md) -- the I/O stalls, which are a separate fault.

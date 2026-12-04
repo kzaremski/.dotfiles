@@ -1,0 +1,32 @@
+#!/bin/bash
+# battery-track -- append one battery sample to a long-term log.
+#
+# UPower keeps charge and rate history, but NOT energy_full, which is the
+# health figure. It also only retains about a week. Neither is enough to see
+# degradation, and this firmware never populates cycle_count, so cycles have
+# to be integrated from discharge. Hence a persistent log of our own.
+#
+# Reads only world-readable sysfs: no root, runs as a user timer.
+# One append of one short line per run, so concurrent runs cannot interleave.
+
+set -u
+LOG_DIR=${BATTERY_TRACK_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/battery-history}
+LOG=$LOG_DIR/samples.tsv
+COLS="epoch	iso	src	status	capacity_pct	energy_now_uwh	energy_full_uwh	energy_full_design_uwh	voltage_now_uv	power_now_uw	cycle_count"
+
+B=""
+for d in /sys/class/power_supply/BAT*; do
+  [ -r "$d/energy_full_design" ] && { B=$d; break; }
+done
+[ -n "$B" ] || { echo "battery-track: no battery with energy_* found" >&2; exit 1; }
+
+r() { cat "$B/$1" 2>/dev/null || echo ""; }
+
+mkdir -p "$LOG_DIR"
+[ -s "$LOG" ] || printf '%s\n' "$COLS" > "$LOG"
+
+printf '%s\t%s\tsysfs\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$(date +%s)" "$(date -Is)" \
+  "$(r status)" "$(r capacity)" "$(r energy_now)" "$(r energy_full)" \
+  "$(r energy_full_design)" "$(r voltage_now)" "$(r power_now)" "$(r cycle_count)" \
+  >> "$LOG"

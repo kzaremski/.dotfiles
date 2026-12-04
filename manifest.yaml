@@ -255,6 +255,30 @@ dotfiles:
     description: Summarise battery usage from UPower's own history (no root needed)
     labels: [tools, common, current]
 
+  # UPower keeps charge/rate for about a week and never stores energy_full,
+  # so degradation over time cannot come from it. battery-track logs our own
+  # series; battery-health reads it. Cycles are integrated from discharge
+  # because this firmware never populates cycle_count. See notes/battery.md.
+  - source: .local/bin/battery-track
+    dest: .local/bin/battery-track
+    description: Append one battery sample to a long-term log (user timer, no root)
+    labels: [tools, power, omarchy, current]
+
+  - source: .local/bin/battery-health
+    dest: .local/bin/battery-health
+    description: Longitudinal battery health and estimated cycle count from the log
+    labels: [tools, power, omarchy, current]
+
+  - source: .config/systemd/user/battery-track.service
+    dest: .config/systemd/user/battery-track.service
+    description: Oneshot battery sampler driven by battery-track.timer
+    labels: [tools, power, omarchy, current]
+
+  - source: .config/systemd/user/battery-track.timer
+    dest: .config/systemd/user/battery-track.timer
+    description: Sample the battery every 10 min, Persistent so suspend gaps still bracket
+    labels: [tools, power, omarchy, current]
+
   - source: .local/bin/dotfiles-packages
     dest: .local/bin/dotfiles-packages
     description: Save/restore the explicit package lists in packages/
