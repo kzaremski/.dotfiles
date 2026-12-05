@@ -66,6 +66,8 @@ Hence a second, persistent series:
 
     battery-track     one TSV line per run; world-readable sysfs only, no root
     battery-health    reads that log: health trend, estimated cycles
+    battery-health --graph [soc|health|both] [--days N]
+                      terminal chart of the same log
 
     ~/.local/share/battery-history/samples.tsv
 
@@ -87,6 +89,28 @@ roughly a tenth. Do not downsample the long 100%-parked plateaus either:
 their length is the calendar-aging signal. If the file ever genuinely needs
 bounding, fold samples older than a year into one daily min/max/mean row
 (~1,100 rows a year) rather than deleting any span.
+
+### The --graph renderer
+
+Columns are drawn with the Unicode eighth-blocks (U+2581..U+2588): 8 sub-rows
+of vertical resolution inside one character cell. Three choices in there are
+deliberate and easy to "fix" wrongly later:
+
+- **Buckets are even in time, not in sample count.** Sampling has gaps
+  (suspend, poweroff). Bucketing by index would compress a six-hour hole into
+  a continuous-looking line.
+- **Gaps are marked on the axis, not in the plot.** A dot replaces the axis
+  rule under any bucket with no sample. Drawn inside the plot they read as
+  data sitting at zero.
+- **An autoscaled panel drops its floor 15% below the minimum.** Otherwise
+  columns *at* the minimum render as zero height, which is visually identical
+  to missing data. Charge level is the exception: it is pinned to 0-100
+  because that is its semantic range, so a full battery reads as full rather
+  than as a peak.
+
+Charge level is the panel worth looking at -- it shows how long the pack sits
+parked at 100%, which is the calendar-aging driver. The health panel will stay
+near-flat for weeks; its visible steps are the firmware re-estimating.
 
 ### Reading the cycle estimate correctly
 

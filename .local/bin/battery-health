@@ -154,11 +154,134 @@ def seed(path):
           f"({datetime.datetime.fromtimestamp(hist[0][0]):%Y-%m-%d} onward)")
 
 
+# --- terminal graphs --------------------------------------------------------
+# Columns are drawn with the Unicode eighth-blocks (U+2581..U+2588), which give
+# 8 sub-rows of vertical resolution inside one character cell. Buckets are even
+# in TIME, not in sample count: sampling has gaps (suspend, poweroff) and
+# bucketing by index would silently compress a gap into a continuous-looking
+# line. An empty bucket is drawn as a gap, so you can see the hole.
+EIGHTHS = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588"
+GAP = "\u00b7"
+
+
+def term_width(default=78):
+    try:
+        import shutil
+        return max(40, min(shutil.get_terminal_size((default, 24)).columns - 12, 160))
+    except Exception:
+        return default
+
+
+def bucketize(series, ncols):
+    """[(epoch, value)] -> ncols buckets of mean value, None where no samples."""
+    if not series:
+        return [], 0, 0
+    t0, t1 = series[0][0], series[-1][0]
+    if t1 <= t0:
+        return [series[0][1]] * ncols, t0, t1
+    acc = [[] for _ in range(ncols)]
+    span = t1 - t0
+    for t, v in series:
+        i = min(ncols - 1, int(ncols * (t - t0) / span))
+        acc[i].append(v)
+    return [(sum(b) / len(b) if b else None) for b in acc], t0, t1
+
+
+def draw(series, height, lo=None, hi=None, unit="", width=None):
+    """Render a column chart. Returns a list of lines (y-labelled)."""
+    width = width or term_width()
+    cols, t0, t1 = bucketize(series, width)
+    vals = [v for v in cols if v is not None]
+    if not vals:
+        return ["  (no data)"]
+    auto_lo = lo is None
+    lo = min(vals) if auto_lo else lo
+    hi = max(vals) if hi is None else hi
+    if hi - lo < 1e-9:
+        hi = lo + 1.0                      # a flat series still needs a scale
+    if auto_lo:
+        # Drop the floor below the minimum, or columns AT the minimum render as
+        # zero height -- visually identical to missing data, which is a lie.
+        lo -= (hi - lo) * 0.15
+    # how many eighths tall each column is
+    steps = height * 8
+    heights = [None if v is None else
+               max(0, min(steps, round(steps * (v - lo) / (hi - lo))))
+               for v in cols]
+    mid = (lo + hi) / 2
+    labels = {height - 1: f"{hi:,.2f}{unit}",
+              height // 2: f"{mid:,.2f}{unit}",
+              0: f"{lo:,.2f}{unit}"}
+    lab_w = max(len(v) for v in labels.values())
+    out = []
+    for row in range(height - 1, -1, -1):
+        line = []
+        for h in heights:
+            if h is None:
+                line.append(" ")       # gaps are marked on the axis, not in the plot
+                continue
+            filled = h - row * 8
+            line.append(EIGHTHS[8] if filled >= 8 else
+                        EIGHTHS[filled] if filled > 0 else " ")
+        out.append(f"  {labels.get(row, ''):>{lab_w}} \u2502{''.join(line)}")
+    # the axis doubles as the gap ruler: a dot where that bucket had no sample
+    axis = "".join(GAP if h is None else "\u2500" for h in heights)
+    out.append(f"  {'':>{lab_w}} \u2514{axis}")
+    # x axis: start, middle, end
+    f = lambda e: datetime.datetime.fromtimestamp(e).strftime(
+        "%m-%d %H:%M" if (t1 - t0) > 86400 else "%H:%M")
+    a, b, c = f(t0), f((t0 + t1) // 2), f(t1)
+    pad = " " * (2 + lab_w + 2)
+    gap1 = max(0, width // 2 - len(a) - len(b) // 2)
+    gap2 = max(0, width - len(a) - gap1 - len(b) - len(c))
+    out.append(pad + a + " " * gap1 + b + " " * gap2 + c)
+    return out
+
+
+def graph(rows, design, which, days):
+    cut = rows[-1]["epoch"] - days * 86400 if days else 0
+    sel = [r for r in rows if r["epoch"] >= cut]
+    if len(sel) < 2:
+        sys.exit("battery-health: not enough samples in that window to graph")
+    w = term_width()
+    span_d = (sel[-1]["epoch"] - sel[0]["epoch"]) / 86400
+    print(f"  {len(sel)} samples over {span_d:.1f} d, {w} columns "
+          f"({GAP} marks a bucket with no sample)")
+
+    if which in ("soc", "both"):
+        soc = [(r["epoch"], float(r["capacity_pct"]))
+               for r in sel if r.get("capacity_pct") not in (None, "")]
+        print("\n  charge level")
+        # 0-100 is the semantic range; do not autoscale or 100% looks like a peak
+        for l in draw(soc, 8, lo=0, hi=100, unit="%", width=w):
+            print(l)
+
+    if which in ("health", "both"):
+        hl = [(r["epoch"], 100.0 * r["energy_full_uwh"] / design)
+              for r in sel if r.get("energy_full_uwh")]
+        distinct = {round(v, 4) for _, v in hl}
+        print("\n  health (full charge as % of design)")
+        if len(distinct) < 2:
+            print(f"    flat at {next(iter(distinct)):.2f}% across this window "
+                  f"-- nothing to plot yet")
+        else:
+            # autoscaled: real wear is a fraction of a percent, invisible on 0-100
+            for l in draw(hl, 6, unit="%", width=w):
+                print(l)
+            print("    NB autoscaled to the data range, not 0-100. Steps are the\n"
+                  "    firmware re-estimating, not the pack changing that fast.")
+
+
 def main():
     ap = argparse.ArgumentParser(prog="battery-health")
     ap.add_argument("--seed", action="store_true",
                     help="backfill from UPower's ~1 week history")
     ap.add_argument("--raw", action="store_true")
+    ap.add_argument("--graph", nargs="?", const="both",
+                    choices=("soc", "health", "both"),
+                    help="draw a terminal chart instead of the summary")
+    ap.add_argument("--days", type=float, default=0,
+                    help="limit --graph to the last N days (0 = all)")
     ap.add_argument("--log", default=LOG)
     a = ap.parse_args()
 
@@ -179,6 +302,10 @@ def main():
     first, last = rows[0], rows[-1]
     span_d = (last["epoch"] - first["epoch"]) / 86400
     design = last["energy_full_design_uwh"] or 1
+
+    if a.graph:
+        graph(rows, design, a.graph, a.days)
+        return
     direct = [r for r in rows if r.get("src") == "sysfs"]
 
     print(f"  log      {len(rows)} samples over {span_d:.1f} d "
