@@ -1,0 +1,51 @@
+#!/usr/bin/python3 -I
+# One details row saying how this file stands with Nextcloud, straight from
+# the client's socket. No answer (not in a sync root, client down) = no row.
+import json, os, socket, sys, time
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()),
+                    "Nextcloud", "socket")
+# NOP means the client has nothing to say about this path. Like the Dropbox
+# plugin, anything we have no word for gives NO row rather than a noisy one.
+WORDS = {"OK": "up to date", "SYNC": "syncing", "NEW": "syncing",
+         "IGNORE": "excluded", "WARN": "warning", "ERROR": "error"}
+
+def main():
+    if len(sys.argv) < 2:
+        print("[]"); return
+    path = os.path.realpath(sys.argv[1])
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(1.0); s.connect(SOCK)
+        s.sendall(("RETRIEVE_FILE_STATUS:" + path + "\n").encode())
+        # Read until the STATUS line for THIS path shows up, or the
+        # deadline passes. No fixed sleep: the answer is usually instant.
+        buf, end = b"", time.time() + 1.5
+        want = ("STATUS:" ,)
+        while time.time() < end:
+            try: d = s.recv(65536)
+            except socket.timeout: break
+            if not d: break
+            buf += d
+            if any(l.startswith("STATUS:") and os.path.realpath(l.split(":",2)[2]) == path
+                   for l in buf.decode("utf-8","replace").splitlines() if l.count(":") >= 2):
+                break
+        s.close()
+    except Exception:
+        print("[]"); return
+    for l in buf.decode("utf-8", "replace").splitlines():
+        if l.startswith("STATUS:"):
+            _, st, p = l.split(":", 2)
+            if os.path.realpath(p) != path:
+                continue
+            base = st.split("+", 1)[0]
+            word = WORDS.get(base)
+            if not word:
+                continue
+            rows = [["Nextcloud", word]]
+            if "+SWM" in st:
+                rows.append(["Nextcloud", "shared with me"])
+            print(json.dumps(rows)); return
+    print("[]")
+
+main()

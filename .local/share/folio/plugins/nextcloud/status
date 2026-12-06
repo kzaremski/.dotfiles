@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+# Marks the Nextcloud sync roots in Folio's sidebar, using the desktop
+# client's own socket API -- the same one the old Nautilus extension used.
+#
+# The client announces its roots as REGISTER_PATH: lines the moment you
+# connect, so the roots are discovered, never hardcoded. "Up to date" says
+# nothing: per Folio's docs that is the normal state and a word beside the
+# folder only takes room from its name.
+import json, os, socket, sys, time
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()),
+                    "Nextcloud", "socket")
+# status word -> (text shown on the row, tone). None text = say nothing.
+MAP = {
+    "OK":      (None,          "quiet"),
+    "SYNC":    ("syncing",     "warning"),
+    "NEW":     ("syncing",     "warning"),
+    "IGNORE":  ("excluded",    "quiet"),
+    "WARN":    ("warning",     "warning"),
+    "ERROR":   ("error",       "error"),
+    "NOP":     ("not synced",  "quiet"),
+}
+
+def talk(requests, budget=2.0):
+    """Connect, read the client's REGISTER_PATH greeting, ask about each root,
+    return every line. Deadline-driven, never a fixed sleep: Folio runs this
+    on a timer and kills whatever hangs."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.25)
+    s.connect(SOCK)
+    end = time.time() + budget
+    buf = b""
+
+    def drain_until(done):
+        nonlocal buf
+        while time.time() < end:
+            try:
+                d = s.recv(65536)
+            except socket.timeout:
+                if done(buf):
+                    return
+                continue
+            if not d:
+                return
+            buf += d
+            if done(buf):
+                return
+
+    # The greeting is one REGISTER_PATH per sync root, so stop as soon as a
+    # quiet moment follows at least one of them.
+    drain_until(lambda b: b"REGISTER_PATH:" in b and b.endswith(b"\n"))
+    asks = requests(_lines(buf))
+    for r in asks:
+        s.sendall((r + "\n").encode())
+    want = len(asks)
+    drain_until(lambda b: b.count(b"STATUS:") >= want)
+    s.close()
+    return _lines(buf)
+
+def _lines(b):
+    return b.decode("utf-8", "replace").splitlines()
+
+def main():
+    roots = []
+    def ask(lines):
+        for l in lines:
+            if l.startswith("REGISTER_PATH:"):
+                p = l.split(":", 1)[1].strip()
+                if p and p not in roots:
+                    roots.append(p)
+        return ["RETRIEVE_FILE_STATUS:" + p for p in roots]
+    try:
+        lines = talk(ask)
+    except Exception:
+        # Client not running, or no socket: show nothing at all rather than
+        # a stale or alarming row.
+        print("{}")
+        return
+    status = {}
+    for l in lines:
+        if l.startswith("STATUS:"):
+            _, st, p = l.split(":", 2)
+            status[p] = st.split("+", 1)[0]
+    places, worst = [], "OK"
+    home = os.path.expanduser("~")
+    for p in roots:
+        st = status.get(p, "NOP")
+        text, tone = MAP.get(st, (None, "quiet"))
+        shown = p if not p.startswith(home) else "~" + p[len(home):]
+        row = {"path": shown, "icon": "nextcloud.svg"}
+        if text:
+            row["status"] = text
+            row["tone"] = tone
+        places.append(row)
+        if st != "OK":
+            worst = st
+    out = {"places": places, "actions": ["link"] if roots else []}
+    # Folio ignores "state", but a poll that prints something NEW makes it
+    # ask about files again -- that is how a file's "syncing" clears once
+    # the client is done. So the aggregate state has to be in here.
+    out["state"] = worst
+    print(json.dumps(out))
+
+main()

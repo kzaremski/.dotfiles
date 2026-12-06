@@ -1,0 +1,10 @@
+{
+  "folio": 1,
+  "poll": { "command": ["./status"], "every": 8 },
+  "actions": [
+    { "id": "link", "label": "Copy Nextcloud Link", "menu": "share",
+      "command": ["./link"], "under": ["~/Nextcloud/"], "single": true,
+      "busy": "Getting a Nextcloud link for %1…" }
+  ],
+  "details": { "command": ["./filestatus"], "under": ["~/Nextcloud/"] }
+}

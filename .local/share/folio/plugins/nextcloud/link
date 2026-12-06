@@ -1,0 +1,32 @@
+#!/usr/bin/python3 -I
+# Asks the running Nextcloud client for the file's private link. The client
+# owns the account and the server URL, so it is asked rather than guessed.
+import json, os, socket, sys, time
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()),
+                    "Nextcloud", "socket")
+
+def fail(name, why):
+    print(json.dumps({"error": ["Couldn't get a Nextcloud link for %1: %2", name, why]}))
+    sys.exit(1)
+
+def main():
+    if len(sys.argv) < 2:
+        fail("that file", "no path given")
+    path = os.path.realpath(sys.argv[1])
+    name = os.path.basename(path)
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(1.0); s.connect(SOCK)
+        time.sleep(0.4)
+        try: s.recv(65536)
+        except socket.timeout: pass
+        s.sendall(("COPY_PRIVATE_LINK:" + path + "\n").encode())
+        time.sleep(0.8)
+        s.close()
+    except Exception as e:
+        fail(name, "the Nextcloud client isn't running")
+    # The client puts the link on the clipboard itself; Folio just reports it.
+    print(json.dumps({"notice": ["Nextcloud link for %1 copied.", name]}))
+
+main()

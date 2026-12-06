@@ -66,6 +66,11 @@ dotfiles:
     description: Polkit agent clone - show the fingerprint icon with the lid shut
     labels: [wm, omarchy, security, current]
 
+  - source: .local/share/folio/plugins/nextcloud
+    dest: .local/share/folio/plugins/nextcloud
+    description: Folio plugin - Nextcloud sync status in the sidebar and details
+    labels: [tools, omarchy, current]
+
   # Omarchy sets gtk-theme from the theme's MODE but icon-theme from a literal
   # name in the theme's icons.theme, and most of its dark themes name the LIGHT
   # Yaru variant there (tokyo-night says Yaru-magenta). This hook runs after
