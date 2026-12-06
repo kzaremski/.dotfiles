@@ -135,10 +135,25 @@ monitor id -- a dock renames its connectors between plugs, and Hyprland hands a
 free id to whichever display turns up next. The assignment is persisted, one
 line per monitor ever seen, tab-separated as block/connector/identity:
 
-    ~/.local/state/omarchy/monitor-workspaces
-    ~/.local/state/omarchy/monitor-workspaces-merged   # origin of guest workspaces
+    ~/.local/state/omarchy/monitors/workspaces
+    ~/.local/state/omarchy/monitors/workspaces-merged   # origin of guest workspaces
 
 The bar reads the same file to learn which block is its own.
+
+**Omarchy 4.6.0 moved these.** They were `monitor-workspaces` and
+`monitor-workspaces-merged` directly under `omarchy/`; they now live in an
+`omarchy/monitors/` directory alongside `settings` (the monitor panel's saved
+scale/mode/rotation) and `scaling`.
+
+TRAP, and it cost an afternoon: **the old paths are not deleted, they just stop
+being written.** A bar widget still reading `monitor-workspaces` therefore sees
+a frozen snapshot rather than an error, so it keeps drawing occupied
+workspaces from Hyprland directly and silently loses only the active-workspace
+indicator, whose slot comes from the block math that file feeds. Nothing logs.
+If a cloned workspaces widget half-works after an Omarchy update, diff it
+against `/usr/share/omarchy/shell/plugins/bar/widgets/Workspaces.qml` before
+debugging anything else -- a clone is frozen at the version it was cloned from,
+and only the parts upstream changed will break.
 
 **Consequence worth knowing:** the built-in panel sorts first and claims block 0
 permanently once recorded, whether or not it is attached. On this machine the
@@ -146,6 +161,23 @@ two dock monitors therefore sit at 11-20 and 21-30 and can never be 1-10 while
 the panel's line exists. To renumber, delete the panel's line while docked --
 `free_block()` takes the lowest free block -- and the panel takes the next one
 when it returns. UNTESTED.
+
+## The active workspace is a glyph, not a number (and reads as a blob)
+
+Stock `omarchy.workspaces` draws the **focused** slot as a layout-mode glyph
+instead of its number: a circle for `scrolling`, a triangle for `floating`, and
+a solid rounded square for `dwindle`, which is the default. It is painted in
+the same colour as every other label, so on dwindle the slot you are standing
+on is a featureless filled blob -- you can see *that* one is active but not
+*which number* it is.
+
+The clone here keeps the number and inverts it instead: a pill filled with the
+bar's foreground, the digit punched out in the bar's background. Clicking the
+active slot still cycles the layout, so only the glyph is gone, not the
+feature. `WidgetButton` has no background of its own -- its `active` property
+only recolours the label -- so the pill is a `Rectangle` at `z: -1` behind the
+label, and `foreground:` is overridden on the active slot with
+`useActiveColor: false`.
 
 There is no opt-out. `default/hypr/omarchy.lua:8` requires the module
 unconditionally, and `default/hypr/bindings/tiling.lua` binds SUPER+1..0 to

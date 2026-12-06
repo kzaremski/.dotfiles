@@ -37,7 +37,11 @@ BarWidget {
   }
 
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitor-workspaces"
+    // Keep this path in step with stock omarchy.workspaces. Omarchy 4.6.0
+    // moved it from omarchy/monitor-workspaces to omarchy/monitors/workspaces;
+    // the stale path still EXISTS but stops updating, so the widget keeps
+    // drawing occupied workspaces and silently loses the active indicator.
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -262,6 +266,7 @@ BarWidget {
       model: root.workspaceIds()
 
       WidgetButton {
+        id: slotButton
         required property int modelData
 
         readonly property var workspace: root.workspaceById(modelData)
@@ -276,7 +281,19 @@ BarWidget {
         Layout.topMargin: firstGuest && root.vertical ? Style.space(6) : 0
 
         bar: root.bar
-        text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
+        // CLONE DIVERGENCE 3 FROM STOCK omarchy.workspaces:
+        // Stock replaces the active workspace's NUMBER with a layout-mode glyph
+        // -- a solid rounded square on dwindle -- drawn in the same colour as
+        // every other label, so the slot you are on reads as a featureless blob
+        // and you cannot tell which number it is. Keep the number and invert it
+        // instead: a pill filled with the bar's foreground, the number punched
+        // out of it in the bar's background colour. Clicking the active slot
+        // still cycles the layout, so only the glyph is gone, not the feature.
+        text: slot === root.slots ? "0" : String(slot)
+        useActiveColor: false
+        foreground: shown
+          ? (root.bar ? root.bar.background : Color.bar.background)
+          : (root.bar ? root.bar.barForeground : Color.foreground)
         opacity: occupied || shown ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
@@ -287,6 +304,18 @@ BarWidget {
           else root.focusWorkspace(modelData)
         }
         onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
+
+        // The inverted pill. z: -1 keeps it behind WidgetButton's own label;
+        // the vertical inset stops it swallowing the whole bar height.
+        Rectangle {
+          z: -1
+          visible: slotButton.shown
+          anchors.fill: parent
+          anchors.topMargin: 3
+          anchors.bottomMargin: 3
+          radius: height / 2
+          color: root.bar ? root.bar.barForeground : Color.foreground
+        }
       }
     }
   }
