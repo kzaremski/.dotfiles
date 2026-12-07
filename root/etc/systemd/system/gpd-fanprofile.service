@@ -13,4 +13,9 @@ RestartSec=5s
 ExecStopPost=/bin/bash -c 'for d in /sys/class/hwmon/hwmon*; do [ "$(cat $d/name 2>/dev/null)" = gpdfan ] && echo 2 > $d/pwm1_enable; done; true'
 
 [Install]
-WantedBy=multi-user.target
+# NOT multi-user.target. power-profiles-daemon is itself ordered
+# After=multi-user.target, so being wanted by that target while also being
+# After=ppd forms an ordering cycle; systemd then DELETES this unit's start
+# job every boot and the service silently never runs. ppd is WantedBy
+# graphical.target, so follow it there.
+WantedBy=graphical.target

@@ -160,6 +160,35 @@ Three implementation traps, all hit while building it:
   out. Verified: SIGTERM now exits in ~2 s with one release, down from 90 s
   and a SIGKILL.
 
+### The unit died silently to a systemd ordering cycle (2026-12-07)
+
+Symptom: on `power-saver` the fan ran the EC curve anyway, `pwm1_enable` stuck
+at 2, and `systemctl status` said `enabled` with **no failure** -- just
+`inactive (dead)`. Nothing in the service's own journal, because it never ran.
+
+`power-profiles-daemon` 0.30-10 (2026-12-04) is ordered `After=multi-user.target`
+and is `WantedBy=graphical.target`. This unit was `WantedBy=multi-user.target`
+*and* `After=power-profiles-daemon.service`, which closes a loop:
+
+    gpd-fanprofile -After-> ppd -After-> multi-user.target -After-> gpd-fanprofile
+
+systemd breaks a cycle by **deleting a job**, and it picked ours:
+
+    multi-user.target: Found ordering cycle: gpd-fanprofile.service/start
+      after power-profiles-daemon.service/start after multi-user.target/start
+      - after gpd-fanprofile.service
+    multi-user.target: Job gpd-fanprofile.service/start deleted to break
+      ordering cycle starting with multi-user.target/start
+
+The running instance was not affected, so it kept working for the 22 h until
+the next reboot -- the break and the cause are a reboot apart, which is what
+made it look unrelated to the ppd update.
+
+Fix: `WantedBy=graphical.target`, following ppd rather than racing it. Grep
+`journalctl -b | grep 'ordering cycle'` when an enabled unit is inexplicably
+dead; it is logged against the *target*, never the service, so
+`journalctl -u <service>` shows nothing at all.
+
 Without curve hysteresis the fan audibly cycles whenever sustained load parks
 the die on a step boundary, which is more irritating than a constant speed.
 `CURVE_HYST` degrees must pass before it steps back down.
