@@ -305,14 +305,21 @@ BarWidget {
         }
         onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
 
-        // The inverted pill. z: -1 keeps it behind WidgetButton's own label;
-        // the vertical inset stops it swallowing the whole bar height.
+        // The inverted pill. z: -1 keeps it behind WidgetButton's own label.
+        // The slot is fixedWidth: Style.space(20) by fixedHeight: barSize, so
+        // it is very nearly square -- filling it and rounding by height / 2
+        // gives a CIRCLE, not a pill. Widening the slot would cost ~60px of
+        // bar across all ten, so squash the pill vertically instead: cap its
+        // height at a fraction of the slot width and it reads as a pill
+        // without the widget growing at all.
         Rectangle {
           z: -1
           visible: slotButton.shown
-          anchors.fill: parent
-          anchors.topMargin: 3
-          anchors.bottomMargin: 3
+          anchors.centerIn: parent
+          width: parent.width
+          height: root.vertical
+            ? parent.height - 6
+            : Math.min(parent.height - 6, parent.width * 0.64)
           radius: height / 2
           color: root.bar ? root.bar.barForeground : Color.foreground
         }

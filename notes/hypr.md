@@ -179,6 +179,20 @@ only recolours the label -- so the pill is a `Rectangle` at `z: -1` behind the
 label, and `foreground:` is overridden on the active slot with
 `useActiveColor: false`.
 
+TRAP: filling that `Rectangle` with `anchors.fill: parent` and
+`radius: height / 2` gives a **circle**, not a pill. The slot is
+`fixedWidth: Style.space(20)` by `fixedHeight: barSize`, which is very nearly
+square, so half the height is also about half the width. Widening the slot
+would cost roughly 60px of bar across all ten, so the pill is squashed
+vertically instead -- `height: Math.min(parent.height - 6, parent.width * 0.64)`
+-- which reads as a pill and costs no horizontal space at all.
+
+Editing this file does NOT hot-reload. The plugin directory is a symlink into
+`~/.dotfiles`, and the shell's QML watcher does not follow it; the save looks
+like it worked and the bar keeps drawing the old shape. Run
+`omarchy restart shell` and screenshot with `grim` to confirm, rather than
+trusting the save.
+
 There is no opt-out. `default/hypr/omarchy.lua:8` requires the module
 unconditionally, and `default/hypr/bindings/tiling.lua` binds SUPER+1..0 to
 `o.workspaces.focus(n)` and `o.workspaces.move_window(n)`. Restoring flat global
