@@ -40,3 +40,20 @@ y() {
   [ -n "$cwd" ] && [ "$cwd" != "$PWD" ] && builtin cd -- "$cwd"
   rm -f -- "$tmp"
 }
+
+# macOS pbcopy / pbpaste, on Wayland.
+#
+# The flags are not cosmetic -- they are what makes these match the macOS
+# behavior rather than just approximate it:
+#
+#   pbcopy  preserves stdin verbatim, trailing newline included, which is
+#           plain `wl-copy`. (Add -n / --trim-newline if you want the newline
+#           eaten, e.g. piping a command you intend to paste and run.)
+#   pbpaste writes the clipboard with NO newline appended, so `pbpaste` in a
+#           pipeline is byte-exact. wl-paste appends one unless told not to.
+#
+# wl-copy forks a server process to own the selection, so the copy outlives
+# the shell -- same as pbcopy. These are Wayland-only; in a bare tty or over
+# ssh they fail with "no Wayland display", which is the honest answer.
+alias pbcopy='wl-copy'
+alias pbpaste='wl-paste --no-newline'
