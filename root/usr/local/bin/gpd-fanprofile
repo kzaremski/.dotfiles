@@ -37,7 +37,13 @@ TEMP_INPUT=$(ls "$CPU"/temp*_input 2>/dev/null | head -1)
 [ -n "$TEMP_INPUT" ] || die "no temp input under $CPU"
 log "fan=$FAN cpu_temp=$TEMP_INPUT managed=$MANAGED_PROFILE cap=${FREQ_CAP}kHz"
 
-HW_MAX=$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq)
+# No global HW_MAX here on purpose. cpuinfo_max_freq is NOT a constant: when
+# power-profiles-daemon selects power-saver it turns per-policy `boost` off,
+# and amd-pstate then collapses cpuinfo_max_freq to the nominal clock
+# (2.0 GHz on the HX 370). Snapshotting it at startup -- which is almost
+# always inside power-saver -- baked 2000000 in as "the hardware maximum" and
+# the release path then capped performance mode at 2.0 GHz for the whole
+# session. See release_maxfreq() for the boost-independent ceiling.
 
 # --- primitives -------------------------------------------------------------
 ec_auto()  { { echo 2 > "$FAN/pwm1_enable"; } 2>/dev/null; }
@@ -49,6 +55,26 @@ set_maxfreq() {
   local p
   for p in /sys/devices/system/cpu/cpufreq/policy*; do
     { echo "$1" > "$p/scaling_max_freq"; } 2>/dev/null
+  done
+}
+
+# Lift the cap back to each policy's own true ceiling, read fresh at release
+# time rather than snapshotted at startup.
+#
+# amd_pstate_max_freq is the right source: it reports the real boost ceiling
+# (5157895 on the P-cores, 3289474 on the E-cores) and does NOT move when
+# boost is toggled, so it is immune to the race where we release before ppd
+# has turned boost back on. cpuinfo_max_freq is the portable fallback.
+#
+# Per-policy, not one value for all: policy0 is a P-core, so the old code
+# pushed 5.16 GHz onto E-core policies that top out at 3.29 GHz.
+release_maxfreq() {
+  local p ceiling
+  for p in /sys/devices/system/cpu/cpufreq/policy*; do
+    ceiling=$(cat "$p/amd_pstate_max_freq" 2>/dev/null) || ceiling=
+    [ -n "$ceiling" ] || ceiling=$(cat "$p/cpuinfo_max_freq" 2>/dev/null)
+    [ -n "$ceiling" ] || continue
+    { echo "$ceiling" > "$p/scaling_max_freq"; } 2>/dev/null
   done
 }
 cpu_temp() { awk '{printf "%d", $1/1000}' "$TEMP_INPUT" 2>/dev/null || echo 0; }
@@ -107,7 +133,7 @@ cleanup() {
   [ -n "$cleaned" ] && return 0
   cleaned=1
   ec_auto
-  set_maxfreq "$HW_MAX"
+  release_maxfreq
   log "released: EC fan control, freq cap cleared"
 }
 trap cleanup EXIT
@@ -122,7 +148,7 @@ while :; do
 
   if [ "$prof" != "$MANAGED_PROFILE" ]; then
     if [ "$state" != released ]; then
-      ec_auto; set_maxfreq "$HW_MAX"
+      ec_auto; release_maxfreq
       log "profile=$prof -> EC control, cap cleared"
       state=released; last_pwm=-1; cur_step=0
     fi
