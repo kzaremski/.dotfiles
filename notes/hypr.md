@@ -287,3 +287,37 @@ Also not the cause, all checked: a stuck XWayland grab (killing Xwayland is
 not even possible -- it is a Hyprland child and ignores SIGTERM), leftover
 game processes, fcitx5, mixed DPI, and the dock.
 
+
+### A display blank kills the workspace active indicator (2026-12-11)
+
+Symptom: the workspace numbers render normally, occupied ones stay bright, and
+the active-workspace pill is simply absent. Looks exactly like an Omarchy
+update broke the clone -- it is not.
+
+`shown` needs `root.monitor`, which stock resolves as:
+
+    return screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
+
+The `focusedMonitor` fallback only fires when `screen` is *null*. When the
+outputs vanish and come back -- a display blank, a dock event, the lid -- every
+Wayland client is left holding a **dangling** screen object, which is non-null.
+`monitorFor()` returns null for it, and the expression yields null with no
+fallback. A null `root.monitor` makes `shown` false for every slot, so the pill
+disappears. The numbers survive because `occupied` reads `Hyprland.workspaces`
+directly and never touches the monitor.
+
+Confirm it in the shell log rather than guessing -- all of these land in the
+same second, and the timestamp is the point: compare it against when Omarchy
+actually updated before blaming the update.
+
+    journalctl --user -b | grep -E "no outputs - creating placeholder"
+    journalctl --user -b | grep -E "dangling screen object|does not correspond to a real screen"
+
+`omarchy restart shell` always fixes it, because it rebuilds the bar windows
+against live screens. The durable fix is to fall back whenever the LOOKUP
+fails, not only when the screen is missing (CLONE DIVERGENCE 4 in
+Workspaces.qml) -- that also makes the binding depend on `focusedMonitor`, so
+it re-evaluates and recovers on its own.
+
+Stock omarchy.workspaces has the identical binding and breaks the same way, so
+this is not something the clone introduced.

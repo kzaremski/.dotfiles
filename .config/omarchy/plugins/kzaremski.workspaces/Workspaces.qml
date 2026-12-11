@@ -16,10 +16,31 @@ BarWidget {
   // numbered 1-10, and the one that monitor shows, whichever monitor has focus.
   readonly property int slots: 10
 
+  // CLONE DIVERGENCE 4 FROM STOCK omarchy.workspaces:
+  // Stock falls back to focusedMonitor only when `screen` is null. A screen
+  // that is non-null but DANGLING -- what every client is left holding after
+  // the outputs vanish and come back on a display blank -- makes monitorFor()
+  // return null, and stock then yields null with no fallback at all.
+  //
+  // A null root.monitor makes `shown` false for every slot, so the active pill
+  // silently disappears while the numbers keep working: `occupied` reads
+  // Hyprland.workspaces directly and needs no monitor. The bar looks fine and
+  // just stops telling you where you are, until `omarchy restart shell`.
+  // Diagnosed 2026-12-11 (Omarchy 4.6.1) -- the trigger is the display
+  // blanking, NOT an Omarchy update. See notes/hypr.md.
+  //
+  // Falling back whenever the LOOKUP fails, rather than only when the screen
+  // is missing, also makes this self-healing: the binding now depends on
+  // focusedMonitor, so it re-evaluates and recovers on its own.
+  //
+  // Trade-off, accepted: while docked, a bar on a non-focused monitor can
+  // briefly show the focused monitor's workspace until its screen reference
+  // recovers. A momentarily wrong indicator beats no indicator.
   readonly property var monitor: {
     var window = root.QsWindow.window
     var screen = window ? window.screen : null
-    return screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
+    var resolved = screen ? Hyprland.monitorFor(screen) : null
+    return resolved ? resolved : Hyprland.focusedMonitor
   }
   readonly property string monitorName: root.monitor ? root.monitor.name : ""
 
