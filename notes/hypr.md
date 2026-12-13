@@ -288,7 +288,7 @@ not even possible -- it is a Hyprland child and ignores SIGTERM), leftover
 game processes, fcitx5, mixed DPI, and the dock.
 
 
-### A display blank kills the workspace active indicator (2026-12-11)
+### Changing display scale kills the workspace active indicator (2026-12-11)
 
 Symptom: the workspace numbers render normally, occupied ones stay bright, and
 the active-workspace pill is simply absent. Looks exactly like an Omarchy
@@ -299,12 +299,23 @@ update broke the clone -- it is not.
     return screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
 
 The `focusedMonitor` fallback only fires when `screen` is *null*. When the
-outputs vanish and come back -- a display blank, a dock event, the lid -- every
-Wayland client is left holding a **dangling** screen object, which is non-null.
+outputs are destroyed and recreated, every Wayland client is left holding a
+**dangling** screen object, which is non-null.
 `monitorFor()` returns null for it, and the expression yields null with no
 fallback. A null `root.monitor` makes `shown` false for every slot, so the pill
 disappears. The numbers survive because `occupied` reads `Hyprland.workspaces`
 directly and never touches the monitor.
+
+The proven trigger is **changing the internal monitor's scale from the Omarchy
+menu**, which makes Hyprland tear the output down and build it again. On
+2026-12-11 the toggle file was written at 14:00:21.162 and the output churn
+followed at 14:00:21.5xx, in that order, in the same second:
+
+    ls --full-time ~/.local/state/omarchy/toggles/hypr/internal-monitor-scale
+
+A real blank, a dock event or the lid should do the same thing in principle,
+but only the scale toggle has actually been observed doing it here -- and it is
+a reliable on-demand reproducer, which is the useful part.
 
 Confirm it in the shell log rather than guessing -- all of these land in the
 same second, and the timestamp is the point: compare it against when Omarchy

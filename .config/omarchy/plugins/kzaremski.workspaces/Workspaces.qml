@@ -19,15 +19,16 @@ BarWidget {
   // CLONE DIVERGENCE 4 FROM STOCK omarchy.workspaces:
   // Stock falls back to focusedMonitor only when `screen` is null. A screen
   // that is non-null but DANGLING -- what every client is left holding after
-  // the outputs vanish and come back on a display blank -- makes monitorFor()
-  // return null, and stock then yields null with no fallback at all.
+  // the outputs are destroyed and recreated -- makes monitorFor() return null,
+  // and stock then yields null with no fallback at all.
   //
   // A null root.monitor makes `shown` false for every slot, so the active pill
   // silently disappears while the numbers keep working: `occupied` reads
   // Hyprland.workspaces directly and needs no monitor. The bar looks fine and
   // just stops telling you where you are, until `omarchy restart shell`.
-  // Diagnosed 2026-12-11 (Omarchy 4.6.1) -- the trigger is the display
-  // blanking, NOT an Omarchy update. See notes/hypr.md.
+  // Diagnosed 2026-12-11 (Omarchy 4.6.1) -- the trigger is changing the
+  // internal monitor's SCALE from the Omarchy menu, NOT an Omarchy update.
+  // See notes/hypr.md.
   //
   // Falling back whenever the LOOKUP fails, rather than only when the screen
   // is missing, also makes this self-healing: the binding now depends on
