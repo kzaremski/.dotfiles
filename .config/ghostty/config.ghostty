@@ -1,0 +1,93 @@
+# Konstantin Zaremski's Ghostty configuration
+# Mirrors .wezterm.lua: Terminus, the macOS "Pro"-style palette, translucent
+# black background, 8px padding, steady block cursor.
+#
+# Reload with Cmd+Shift+, ; list everything with `ghostty +show-config --default --docs`.
+
+# ==================
+# FONT
+# ==================
+
+font-family = Terminus (TTF)
+font-family = Terminus
+# Points, not WezTerm's units. 14pt is 28px on Retina, one of Terminus TTF's
+# native bitmap sizes, so it stays crisp.
+font-size = 14
+
+# ==================
+# COLORS
+# ==================
+
+background = #000000
+foreground = #f0f0f0
+
+cursor-color = #4ae0aa
+cursor-text = #000000
+
+selection-background = #4ae0aa
+selection-foreground = #000000
+
+split-divider-color = #444444
+
+palette = 0=#000000
+palette = 1=#cc0000
+palette = 2=#4ae0aa
+palette = 3=#d7af5f
+palette = 4=#5496ff
+palette = 5=#c678dd
+palette = 6=#00d7ff
+palette = 7=#ffffff
+palette = 8=#767676
+palette = 9=#f54444
+palette = 10=#5fd787
+palette = 11=#ffd75f
+palette = 12=#5fafd7
+palette = 13=#d787d7
+palette = 14=#5fd7ff
+palette = 15=#ffffff
+
+background-opacity = 0.80
+background-blur = 20
+
+# ==================
+# WINDOW
+# ==================
+
+window-padding-x = 8
+window-padding-y = 8
+macos-titlebar-style = tabs
+
+# ==================
+# BEHAVIOR
+# ==================
+
+# Steady block. Shell integration would otherwise switch to a bar at the prompt.
+cursor-style = block
+cursor-style-blink = false
+shell-integration-features = no-cursor
+
+right-click-action = paste
+
+# ==================
+# KEY BINDINGS
+# ==================
+#
+# Ghostty's macOS defaults already give the standard text navigation:
+#   Cmd+Left/Right    -> start/end of line  (^A / ^E)
+#   Cmd+Backspace     -> delete to line start (^U)
+#   Opt+Left/Right    -> word back/forward  (ESC b / ESC f)
+# and the same split keys as WezTerm (Cmd+D, Cmd+Shift+D, Cmd+Opt+arrows).
+# These fill in the rest.
+
+# Opt+Backspace deletes the previous word, Opt+Fn+Backspace the next one
+keybind = alt+backspace=text:\x1b\x7f
+keybind = alt+delete=esc:d
+
+# Fn+Cmd+Backspace deletes to end of line
+keybind = super+delete=text:\x0b
+
+# Shift+Enter inserts a newline instead of submitting (Claude Code)
+keybind = shift+enter=text:\x1b\r
+
+# Same as WezTerm
+keybind = super+ctrl+enter=toggle_fullscreen

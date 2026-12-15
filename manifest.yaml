@@ -477,6 +477,13 @@ dotfiles:
     description: WezTerm terminal config
     labels: [terminal, common, macos]
 
+  # macOS only for now: on Omarchy the terminals take their colors from the
+  # active Omarchy theme, and this file hardcodes the WezTerm palette.
+  - source: .config/ghostty/config.ghostty
+    dest: .config/ghostty/config.ghostty
+    description: Ghostty terminal config (matches WezTerm look, macOS text nav)
+    labels: [terminal, macos]
+
   - source: .tmux.conf
     dest: .tmux.conf
     description: tmux terminal multiplexer config
