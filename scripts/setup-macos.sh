@@ -36,7 +36,7 @@ echo ""
 echo "==> Installing core utilities..."
 brew install vim git curl wget
 brew install htop btop
-brew install ripgrep fd bat exa fzf
+brew install ripgrep fd bat eza fzf   # exa is unmaintained and gone from Homebrew
 brew install tree
 
 # GPG and pinentry for commit signing
@@ -55,20 +55,28 @@ brew install procs     # Better ps
 echo ""
 echo "==> Installing development tools..."
 brew install python
+brew install helix        # config in ~/.config/helix
+brew install starship     # config in ~/.config/starship.toml
+brew install yazi ranger  # file managers, configs in ~/.config/{yazi,ranger}
+brew install herdr        # terminal multiplexer for coding agents
 brew install rust
 brew install node
 
 # Window management
 echo ""
-echo "==> Installing window manager (Rectangle)..."
+echo "==> Installing window managers (Rectangle, Aerospace)..."
 brew install --cask rectangle
+brew install --cask nikitabobko/tap/aerospace   # i3-style tiling, config in ~/.aerospace.toml
 
 # Applications
 echo ""
 echo "==> Installing applications..."
 brew install --cask visual-studio-code
 brew install --cask firefox
-brew install --cask wezterm            # Modern GPU-accelerated terminal
+brew install --cask wezterm@nightly    # Stable (2024) lacks the macOS top-row drag fix, PR #7967
+brew install --cask ghostty            # GPU-accelerated terminal
+brew install --cask zed                # Editor, config in ~/.config/zed
+brew install --cask keka               # Archive utility
 brew install --cask skim               # PDF viewer with vim-like keybindings
 # brew install --cask iterm2           # Uncomment if you prefer iTerm2
 # brew install --cask spotify          # Uncomment if you want Spotify
@@ -76,10 +84,11 @@ brew install --cask skim               # PDF viewer with vim-like keybindings
 # Fonts
 echo ""
 echo "==> Installing fonts..."
-brew tap homebrew/cask-fonts
+# Nerd Fonts live in the main cask repo now; the homebrew/cask-fonts tap is gone
 brew install --cask font-caskaydia-cove-nerd-font
 brew install --cask font-hack-nerd-font
 brew install --cask font-jetbrains-mono-nerd-font
+brew install --cask font-terminus           # WezTerm/Ghostty font
 
 # Optional: Recommended tools
 echo ""
@@ -152,7 +161,8 @@ echo "1. Log out and log back in (for shell and defaults changes)"
 echo ""
 echo "2. Run the dotfiles manager:"
 echo "   cd ~/.dotfiles && python3 dotfiles.py --install-deps"
-echo "   python3 dotfiles.py"
+echo "   python3 dotfiles.py --label macos --dry-run -y   # preview"
+echo "   python3 dotfiles.py --label macos -y             # link"
 echo ""
 echo "3. Install Vim plugins:"
 echo "   vim +PlugInstall +qall"
